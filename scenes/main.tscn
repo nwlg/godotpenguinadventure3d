@@ -1,0 +1,78 @@
+[gd_scene format=3 uid="uid://b3dpenguin01"]
+
+[ext_resource type="Script" uid="uid://bus0250tue6qk" path="res://scripts/penguin.gd" id="1_pgscript"]
+[ext_resource type="Script" uid="uid://7cgjcm017j74" path="res://scripts/camera_follow.gd" id="2_camscript"]
+[ext_resource type="Script" uid="uid://8psawg0evsls" path="res://scripts/ground_manager.gd" id="3_gndscript"]
+[ext_resource type="Script" uid="uid://cmopjv6x0n4c5" path="res://scripts/cloud_manager.gd" id="4_cloudscript"]
+[ext_resource type="PackedScene" uid="uid://8ihfjiul4og2" path="res://assets/pentaro_2.blend" id="4_model"]
+[ext_resource type="Script" uid="uid://cmddlv74fnrhh" path="res://scripts/enemy_manager.gd" id="5_enemyscript"]
+[ext_resource type="Script" uid="uid://csbu7hjedomb2" path="res://scripts/trench_manager.gd" id="6_trenchscript"]
+[ext_resource type="Script" uid="uid://ct3sh4xc4xtne" path="res://scripts/mound_manager.gd" id="7_moundscript"]
+[ext_resource type="Script" uid="uid://bvy0w1qdjwys7" path="res://scripts/heart_manager.gd" id="8_heartscript"]
+[ext_resource type="AudioStream" uid="uid://b2ldkt060avd8" path="res://sound/music/03 - WOOD-STAGE 1.mp3" id="9_music"]
+
+[sub_resource type="Sky" id="Sky_1"]
+
+[sub_resource type="Environment" id="Environment_1"]
+background_mode = 2
+sky = SubResource("Sky_1")
+ambient_light_source = 3
+ambient_light_color = Color(0.6, 0.8, 1, 1)
+ambient_light_energy = 0.4
+fog_enabled = true
+fog_density = 0.008
+fog_aerial_perspective = 1.0
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_1"]
+radius = 0.45
+height = 1.4
+
+[node name="Main" type="Node3D" unique_id=1013500813]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=2135348121]
+environment = SubResource("Environment_1")
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="." unique_id=1921184325]
+transform = Transform3D(-0.4287203, 0.8927588, -0.13849431, 0.04190797, 0.17278415, 0.9840678, 0.90246475, 0.4160858, -0.11148979, 0.5197878, -17.575031, -168.51361)
+light_energy = 1.8
+shadow_enabled = true
+
+[node name="Penguin" type="CharacterBody3D" parent="." unique_id=1079101664]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.75, 0)
+script = ExtResource("1_pgscript")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Penguin" unique_id=833099478]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.7, 0)
+shape = SubResource("CapsuleShape3D_1")
+
+[node name="PentaroModel" parent="Penguin" unique_id=1112854330 instance=ExtResource("4_model")]
+transform = Transform3D(-0.43635666, 0, 0, 0, 0.43635666, 0, 0, 0, -0.43635666, 0.03976696, -1.3185477, 0.13447998)
+
+[node name="Camera3D" type="Camera3D" parent="." unique_id=1536034672]
+transform = Transform3D(-0.2923717, -0.3535148, 0.8885641, -0.9516343, 0.19927196, -0.23384394, -0.09439862, -0.91395736, -0.39467824, -0.2371847, 3.1043491, 13.763739)
+current = true
+fov = 94.548454
+far = 800.0
+script = ExtResource("2_camscript")
+
+[node name="GroundManager" type="Node3D" parent="." unique_id=1296099579]
+script = ExtResource("3_gndscript")
+
+[node name="CloudManager" type="Node3D" parent="." unique_id=2109698921]
+script = ExtResource("4_cloudscript")
+
+[node name="EnemyManager" type="Node3D" parent="." unique_id=1847362510]
+script = ExtResource("5_enemyscript")
+
+[node name="TrenchManager" type="Node3D" parent="." unique_id=1634729083]
+script = ExtResource("6_trenchscript")
+
+[node name="MoundManager" type="Node3D" parent="." unique_id=1923847561]
+script = ExtResource("7_moundscript")
+
+[node name="HeartManager" type="Node3D" parent="." unique_id=1748392015]
+script = ExtResource("8_heartscript")
+
+[node name="Music" type="AudioStreamPlayer" parent="." unique_id=1382940127]
+stream = ExtResource("9_music")
+autoplay = true
