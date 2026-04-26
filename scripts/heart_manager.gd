@@ -39,7 +39,13 @@ func _ready() -> void:
 	for col in HEART_COLORS:
 		var m := StandardMaterial3D.new()
 		m.albedo_color = col
-		m.roughness = 0.3
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
+		m.emission_enabled = true
+		m.emission = col
+		m.emission_energy_multiplier = 0.65
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		m.metallic = 0.0
+		m.roughness = 0.25
 		_mats.append(m)
 
 func _process(delta: float) -> void:
@@ -92,7 +98,7 @@ func _spawn_heart() -> void:
 		if child is Camera3D or child is Light3D:
 			child.queue_free()
 	for child in h.find_children("*", "MeshInstance3D", true, false):
-		(child as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		(child as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 
 	# Compensar offset del mesh hijo respecto al pivot del blend
 	var meshes := h.find_children("*", "MeshInstance3D", true, false)
