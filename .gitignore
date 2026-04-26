@@ -4,8 +4,19 @@
 
 # Build artifacts
 build/
+builds/
 bin/libz80_plugin.so
 bin/libz80_plugin.debug
+
+# Export outputs
+*.apk
+*.aab
+*.ipa
+*.exe
+*.dmg
+
+# Blender backups
+*.blend1
 
 # GDExtension artifacts
 thirdparty/godot-cpp/extension_api.json

@@ -4,9 +4,9 @@ const TILE_LENGTH: float = 30.0
 const TILE_WIDTH: float = 12.0
 const NUM_TILES: int = 6
 
-const TREE_SPACING: float = TILE_LENGTH / 8.0
+const TREE_SPACING: float = 10.0
 const TREE_X_OFFSET: float = 9.0
-const NUM_TREE_PAIRS: int = 50
+const NUM_TREE_PAIRS: int = 18
 const TREE_RECYCLE_Z: float = 20.0
 
 # Patrón: 5 tiles recto, 3 tiles curva derecha, 5 recto, 3 curva izquierda, repetir

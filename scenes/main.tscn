@@ -10,6 +10,8 @@
 [ext_resource type="Script" uid="uid://ct3sh4xc4xtne" path="res://scripts/mound_manager.gd" id="7_moundscript"]
 [ext_resource type="Script" uid="uid://bvy0w1qdjwys7" path="res://scripts/heart_manager.gd" id="8_heartscript"]
 [ext_resource type="AudioStream" uid="uid://b2ldkt060avd8" path="res://sound/music/03 - WOOD-STAGE 1.mp3" id="9_music"]
+[ext_resource type="Script" path="res://scripts/xr_bootstrap.gd" id="10_xrbootstrap"]
+[ext_resource type="Script" path="res://scripts/xr_origin_follow.gd" id="11_xrfollow"]
 
 [sub_resource type="Sky" id="Sky_1"]
 
@@ -28,6 +30,7 @@ radius = 0.45
 height = 1.4
 
 [node name="Main" type="Node3D" unique_id=1013500813]
+script = ExtResource("10_xrbootstrap")
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=2135348121]
 environment = SubResource("Environment_1")
@@ -35,7 +38,6 @@ environment = SubResource("Environment_1")
 [node name="DirectionalLight3D" type="DirectionalLight3D" parent="." unique_id=1921184325]
 transform = Transform3D(-0.4287203, 0.8927588, -0.13849431, 0.04190797, 0.17278415, 0.9840678, 0.90246475, 0.4160858, -0.11148979, 0.5197878, -17.575031, -168.51361)
 light_energy = 1.8
-shadow_enabled = true
 
 [node name="Penguin" type="CharacterBody3D" parent="." unique_id=1079101664]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.75, 0)
@@ -50,10 +52,27 @@ transform = Transform3D(-0.43635666, 0, 0, 0, 0.43635666, 0, 0, 0, -0.43635666, 
 
 [node name="Camera3D" type="Camera3D" parent="." unique_id=1536034672]
 transform = Transform3D(-0.2923717, -0.3535148, 0.8885641, -0.9516343, 0.19927196, -0.23384394, -0.09439862, -0.91395736, -0.39467824, -0.2371847, 3.1043491, 13.763739)
-current = true
+current = false
 fov = 94.548454
 far = 800.0
 script = ExtResource("2_camscript")
+
+[node name="XROrigin3D" type="XROrigin3D" parent="." unique_id=1234567001]
+transform = Transform3D(-0.2923717, -0.3535148, 0.8885641, -0.9516343, 0.19927196, -0.23384394, -0.09439862, -0.91395736, -0.39467824, -0.2371847, 3.1043491, 13.763739)
+current = true
+script = ExtResource("11_xrfollow")
+
+[node name="XRCamera3D" type="XRCamera3D" parent="XROrigin3D" unique_id=1234567002]
+current = true
+far = 800.0
+
+[node name="XRControllerLeft" type="XRController3D" parent="XROrigin3D" unique_id=1234567003]
+tracker = &"left_hand"
+pose = &"default"
+
+[node name="XRControllerRight" type="XRController3D" parent="XROrigin3D" unique_id=1234567004]
+tracker = &"right_hand"
+pose = &"default"
 
 [node name="GroundManager" type="Node3D" parent="." unique_id=1296099579]
 script = ExtResource("3_gndscript")

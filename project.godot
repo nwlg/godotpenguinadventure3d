@@ -15,6 +15,10 @@ run/main_scene="uid://b3dpenguin01"
 config/features=PackedStringArray("4.6", "GL Compatibility")
 config/icon="res://icon.svg"
 
+[autoload]
+
+MCPRuntime="*uid://b78jia2f1jwqk"
+
 [editor_plugins]
 
 enabled=PackedStringArray("res://addons/auto_reload/plugin.cfg", "res://addons/godot_mcp_editor/plugin.cfg", "res://addons/godot_mcp_runtime/plugin.cfg")
@@ -28,3 +32,9 @@ enabled=PackedStringArray("res://addons/auto_reload/plugin.cfg", "res://addons/g
 rendering_device/driver.windows="d3d12"
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
+textures/vram_compression/import_etc2_astc=true
+
+[xr]
+
+openxr/enabled=true
+shaders/enabled=true
