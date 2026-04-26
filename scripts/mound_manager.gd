@@ -1,8 +1,8 @@
 extends Node3D
 
-const TILE_LENGTH: float = 30.0
-const TRENCH_INTERVAL: float = 2.0 * TILE_LENGTH  # debe coincidir con trench_manager
-const SPAWN_Z: float = -4.5 * TILE_LENGTH
+const LOGICAL_TILE_LENGTH: float = 30.0
+const TRENCH_INTERVAL: float = 2.0 * LOGICAL_TILE_LENGTH  # debe coincidir con trench_manager
+const SPAWN_Z: float = -4.5 * LOGICAL_TILE_LENGTH
 const DESPAWN_Z: float = 15.0
 
 const MOUND_X_RIGHT: float = 2.7   # X del mound lado derecho
@@ -15,8 +15,8 @@ var target
 var ground_manager
 var mound_scene: PackedScene
 
-# Primer mound: un tile después de la primera trench
-var _next_mound_dist: float = TRENCH_INTERVAL + TILE_LENGTH
+# Primer mound: un tile lógico después de la primera trench
+var _next_mound_dist: float = TRENCH_INTERVAL + LOGICAL_TILE_LENGTH
 var _cycle: int = 0  # 0=derecha, 1=izquierda, 2=ambos
 
 var _active: Array[Node3D] = []

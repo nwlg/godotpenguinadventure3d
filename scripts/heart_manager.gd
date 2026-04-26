@@ -1,6 +1,7 @@
 extends Node3D
 
-const SPAWN_INTERVAL: float = 4.0 * 30.0  # cada 4 tiles
+const LOGICAL_TILE_LENGTH: float = 30.0
+const SPAWN_INTERVAL: float = 4.0 * LOGICAL_TILE_LENGTH  # cada 16 segmentos visuales
 
 const HEART_SPEED_X: float      = 1.5   # velocidad lateral (m/s)
 const HEART_SPAWN_X: float      = 5.8   # X del borde de spawn (casi en el borde)
@@ -39,6 +40,9 @@ func _ready() -> void:
 	for col in HEART_COLORS:
 		var m := StandardMaterial3D.new()
 		m.albedo_color = col
+		m.emission_enabled = true
+		m.emission = col
+		m.emission_energy_multiplier = 0.8
 		m.roughness = 0.3
 		_mats.append(m)
 
@@ -92,7 +96,7 @@ func _spawn_heart() -> void:
 		if child is Camera3D or child is Light3D:
 			child.queue_free()
 	for child in h.find_children("*", "MeshInstance3D", true, false):
-		(child as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		(child as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 
 	# Compensar offset del mesh hijo respecto al pivot del blend
 	var meshes := h.find_children("*", "MeshInstance3D", true, false)

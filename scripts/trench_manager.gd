@@ -1,7 +1,8 @@
 extends Node3D
 
-const SPAWN_INTERVAL: float = 2.0 * 30.0   # cada 2 tiles
-const SPAWN_Z: float        = -4.5 * 30.0  # fondo del road visible
+const LOGICAL_TILE_LENGTH: float = 30.0
+const SPAWN_INTERVAL: float = 2.0 * LOGICAL_TILE_LENGTH   # cada 8 segmentos visuales
+const SPAWN_Z: float        = -4.5 * LOGICAL_TILE_LENGTH  # fondo del road visible
 const DESPAWN_Z: float      = 15.0         # detrás de la cámara
 
 # Posición X del centro de cada trench (road va de -6 a +6)
@@ -11,6 +12,7 @@ const TRENCH_CENTER_X_LEFT: float  = 0.7   # ajustar independientemente
 const TRENCH_SCALE_X: float  = 2.0   # ajustar según tamaño del blend
 const TRENCH_SCALE_Y: float  = 1.0
 const TRENCH_SCALE_Z: float  = 2.0  # trench length
+const TRENCH_CURVE_YAW_OFFSET: float = 0.0
 
 # Detección de colisión
 # X: lógica por lado — si el pingüino está más allá del borde interior, cae
@@ -48,7 +50,7 @@ func _process(delta: float) -> void:
 	for i in range(_active.size() - 1, -1, -1):
 		var t: Node3D = _active[i]
 		t.position.z += fwd * delta
-		t.position.x = t.get_meta("side_x") + ground_manager.road_x_at(maxf(-t.position.z, 0.0))
+		_align_trench_to_road(t)
 		if t.position.z > DESPAWN_Z:
 			t.queue_free()
 			_active.remove_at(i)
@@ -80,5 +82,11 @@ func _spawn_trench(side: int) -> void:
 		(child as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	t.set_meta("side_x", sx)
 	t.set_meta("side", side)
+	_align_trench_to_road(t)
 	add_child(t)
 	_active.append(t)
+
+func _align_trench_to_road(t: Node3D) -> void:
+	var distance := maxf(-t.position.z, 0.0)
+	t.position.x = t.get_meta("side_x") + ground_manager.road_x_at(distance)
+	t.rotation.y = ground_manager.road_yaw_at(distance) + TRENCH_CURVE_YAW_OFFSET

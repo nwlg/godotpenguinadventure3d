@@ -1,10 +1,11 @@
 extends Node3D
 
-const SPAWN_INTERVAL: float = 6.0 * 30.0  # every 6 tiles
-const SPAWN_Z: float = -5.0 * 30.0        # far back of visible road
+const LOGICAL_TILE_LENGTH: float = 30.0
+const SPAWN_INTERVAL: float = 6.0 * LOGICAL_TILE_LENGTH  # 24 visual road segments
+const SPAWN_Z: float = -5.0 * LOGICAL_TILE_LENGTH        # far back of visible road
 const DESPAWN_Z: float = 18.0             # behind camera
 const LANE_LIMIT: float = 4.0
-const ENEMY_SPEED: float = 6.0   # velocidad propia hacia la cámara (m/s)
+const ENEMY_SPEED: float = 5.0   # velocidad propia hacia la cámara (m/s)
 const BOUNCE_HEIGHT: float = 1.55  # altura máxima del bote
 const GROUND_DIP: float    = 0.35 # cuánto se hunde en el suelo al tocar
 const BOUNCE_FREQ: float = 4.0    # frecuencia del bote (mayor = más rápido)

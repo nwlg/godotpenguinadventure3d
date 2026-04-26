@@ -45,11 +45,11 @@ script = ExtResource("1_pgscript")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.7, 0)
 shape = SubResource("CapsuleShape3D_1")
 
-[node name="PentaroModel" parent="Penguin" unique_id=1112854330 instance=ExtResource("4_model")]
+[node name="PentaroModel" parent="Penguin" unique_id=2019528496 instance=ExtResource("4_model")]
 transform = Transform3D(-0.43635666, 0, 0, 0, 0.43635666, 0, 0, 0, -0.43635666, 0.03976696, -1.3185477, 0.13447998)
 
 [node name="Camera3D" type="Camera3D" parent="." unique_id=1536034672]
-transform = Transform3D(-0.2923717, -0.3535148, 0.8885641, -0.9516343, 0.19927196, -0.23384394, -0.09439862, -0.91395736, -0.39467824, -0.2371847, 3.1043491, 13.763739)
+transform = Transform3D(-0.2923717, -0.3535148, 0.8885641, -0.9516343, 0.19927196, -0.23384394, -0.09439862, -0.91395736, -0.39467824, 0, 0, 0)
 current = true
 fov = 94.548454
 far = 800.0
