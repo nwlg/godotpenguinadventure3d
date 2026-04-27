@@ -1,9 +1,10 @@
 extends Node3D
 
-const SHOT_SPEED: float = 10.0
+const SHOT_SPEED: float = 20.0
 const SHOT_RANGE: float = 25.0
 const SHOT_COOLDOWN: float = 0.5
 const SHOT_SCALE: float = 0.25
+const SHOT_SCALE_END: float = 0.35
 const SHOT_BODY_OFFSET: float = 0.9
 
 var _shot_scene: PackedScene
@@ -40,8 +41,10 @@ func _process(delta: float) -> void:
 		if not is_instance_valid(shot):
 			_active_shots.remove_at(i)
 			continue
-		shot.position.z -= (fwd + SHOT_SPEED) * delta
+		shot.position.z -= SHOT_SPEED * delta
 		var traveled: float = entry["spawn_z"] - shot.position.z
+		var t := clampf(traveled / SHOT_RANGE, 0.0, 1.0)
+		shot.scale = Vector3.ONE * lerpf(SHOT_SCALE * 1.1, SHOT_SCALE * SHOT_SCALE_END, t)
 		if traveled >= SHOT_RANGE:
 			shot.queue_free()
 			_active_shots.remove_at(i)

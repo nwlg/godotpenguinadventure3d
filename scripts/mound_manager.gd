@@ -19,16 +19,14 @@ const FISH_HOLE_Y: float = 0.12
 const FISH_HOLE_ROTATION_Y: float = 0.0
 const SIDE_BLOCK_Z_MARGIN: float = TILE_LENGTH * 1.25
 const FISH_TRIGGER_Z: float = -20.0
-const FISH_DURATION: float = 0.95
+const FISH_DURATION: float = 1.9
 const FISH_ARC_HEIGHT: float = 3.2
 const FISH_SCALE: float = 0.55
 const FISH_Y: float = 0.35
 const FISH_ROTATION_Y: float = 0.0
 const FISH_COLLISION_RADIUS: float = 0.9
-const FISH_SHORT_LAND_X: float = 5.2
-const FISH_SHORT_LAND_Z_OFFSET: float = 10.0
-const FISH_LONG_LAND_X: float = 3.2
-const FISH_LONG_LAND_Z_OFFSET: float = 14.0
+const FISH_SHORT_LAND_X: float = 2.6
+const FISH_LONG_LAND_X: float = 1.6
 
 const PROP_MOUND: int = 0
 const PROP_FISH_HOLE: int = 1
@@ -179,13 +177,12 @@ func _spawn_fish_from_hole(hole: Node3D) -> void:
 
 	var start := Vector3(hole.position.x, FISH_Y, hole.position.z)
 	var end_x: float
-	var end_z_offset: float
 	if player_on_hole_side:
 		end_x = side * FISH_SHORT_LAND_X
-		end_z_offset = FISH_SHORT_LAND_Z_OFFSET
 	else:
 		end_x = -side * FISH_LONG_LAND_X
-		end_z_offset = FISH_LONG_LAND_Z_OFFSET
+	var fwd_at_spawn: float = target.forward_speed
+	var end_z_offset := maxf(target.position.z - hole.position.z - fwd_at_spawn * FISH_DURATION, 2.0)
 	var end := Vector3(end_x + ground_manager.road_x_at(maxf(-(hole.position.z + end_z_offset), 0.0)), FISH_Y, hole.position.z + end_z_offset)
 
 	fish.position = start
@@ -209,14 +206,13 @@ func _update_active_fish(delta: float, fwd: float) -> void:
 
 		var t: float = float(entry["t"]) + delta / FISH_DURATION
 		entry["t"] = t
+		var clamped_t := clampf(t, 0.0, 1.0)
 		var start: Vector3 = entry["start"]
 		var end: Vector3 = entry["end"]
 		start.z += fwd * delta
-		end.z += fwd * delta
 		entry["start"] = start
+		end.z = target.position.z - fwd * (1.0 - clamped_t) * FISH_DURATION
 		entry["end"] = end
-
-		var clamped_t := clampf(t, 0.0, 1.0)
 		var pos := start.lerp(end, clamped_t)
 		pos.y += sin(clamped_t * PI) * FISH_ARC_HEIGHT
 		fish.position = pos

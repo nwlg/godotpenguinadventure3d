@@ -1,6 +1,6 @@
 extends Node3D
 
-const SPAWN_INTERVAL: float = 1.0 * 30.0
+const SPAWN_INTERVAL: float = 3.0 * 30.0
 const SPAWN_Z: float = -5.0 * 30.0
 const DESPAWN_Z: float = 18.0
 const LANE_LIMIT: float = 4.0
