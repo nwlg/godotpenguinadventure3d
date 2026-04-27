@@ -10,58 +10,231 @@ const MOUND_X_LEFT: float  = 2.7   # X del mound lado izquierdo (se aplica negat
 const MOUND_SCALE_X: float = 1.0
 const MOUND_SCALE_Y: float = 1.0
 const MOUND_SCALE_Z: float = 1.0
+const FISH_HOLE_X_RIGHT: float = 2.7
+const FISH_HOLE_X_LEFT: float = 2.7
+const FISH_HOLE_SCALE_X: float = 1.0
+const FISH_HOLE_SCALE_Y: float = 1.0
+const FISH_HOLE_SCALE_Z: float = 1.0
+const FISH_HOLE_Y: float = 0.12
+const FISH_HOLE_ROTATION_Y: float = 0.0
+const SIDE_BLOCK_Z_MARGIN: float = TILE_LENGTH * 1.25
+const FISH_TRIGGER_Z: float = -20.0
+const FISH_DURATION: float = 0.95
+const FISH_ARC_HEIGHT: float = 3.2
+const FISH_SCALE: float = 0.55
+const FISH_Y: float = 0.35
+const FISH_ROTATION_Y: float = 0.0
+const FISH_COLLISION_RADIUS: float = 0.9
+const FISH_SHORT_LAND_X: float = 5.2
+const FISH_SHORT_LAND_Z_OFFSET: float = 10.0
+const FISH_LONG_LAND_X: float = 3.2
+const FISH_LONG_LAND_Z_OFFSET: float = 14.0
+
+const PROP_MOUND: int = 0
+const PROP_FISH_HOLE: int = 1
+const SIDE_RIGHT: int = 1
+const SIDE_LEFT: int = -1
+const SPAWN_SEQUENCE: Array[Dictionary] = [
+	{"prop": PROP_MOUND, "sides": [SIDE_RIGHT]},
+	{"prop": PROP_MOUND, "sides": [SIDE_LEFT]},
+	{"prop": PROP_MOUND, "sides": [SIDE_RIGHT, SIDE_LEFT]},
+	{"prop": PROP_FISH_HOLE, "sides": [SIDE_RIGHT]},
+	{"prop": PROP_FISH_HOLE, "sides": [SIDE_LEFT]},
+	{"prop": PROP_FISH_HOLE, "sides": [SIDE_RIGHT, SIDE_LEFT]},
+]
 
 var target
 var ground_manager
+var trench_manager
 var mound_scene: PackedScene
+var fish_hole_scene: PackedScene
+var fish_scene: PackedScene
 
 # Primer mound: un tile después de la primera trench
 var _next_mound_dist: float = TRENCH_INTERVAL + TILE_LENGTH
-var _cycle: int = 0  # 0=derecha, 1=izquierda, 2=ambos
+var _cycle: int = 0
 
 var _active: Array[Node3D] = []
 var _base_x: Array[float] = []
+var _active_fish: Array[Dictionary] = []
 
 func _ready() -> void:
 	await get_tree().process_frame
 	target = get_tree().get_first_node_in_group("player")
 	ground_manager = get_tree().get_first_node_in_group("ground_manager")
+	trench_manager = get_tree().get_first_node_in_group("trench_manager")
 	mound_scene = load("res://assets/mound.blend") as PackedScene
 	if not mound_scene:
 		push_warning("MoundManager: no se pudo cargar mound.blend")
+	fish_hole_scene = load("res://assets/fish_hole.blend") as PackedScene
+	if not fish_hole_scene:
+		push_warning("MoundManager: no se pudo cargar fish_hole.blend")
+	fish_scene = load("res://assets/fish.blend") as PackedScene
+	if not fish_scene:
+		push_warning("MoundManager: no se pudo cargar fish.blend")
 
 func _process(delta: float) -> void:
-	if not target or not mound_scene:
+	if not target or not ground_manager:
 		return
 	var fwd: float = target.forward_speed
 	var dist: float = ground_manager.total_distance
 
 	if dist >= _next_mound_dist:
-		match _cycle:
-			0: _spawn(MOUND_X_RIGHT)
-			1: _spawn(-MOUND_X_LEFT)
-			2: _spawn(MOUND_X_RIGHT); _spawn(-MOUND_X_LEFT)
-		_cycle = (_cycle + 1) % 3
+		var step: Dictionary = SPAWN_SEQUENCE[_cycle]
+		for side in step["sides"]:
+			_spawn(int(step["prop"]), int(side))
+		_cycle = (_cycle + 1) % SPAWN_SEQUENCE.size()
 		_next_mound_dist += TRENCH_INTERVAL
 
 	for i in range(_active.size() - 1, -1, -1):
 		var m: Node3D = _active[i]
 		m.position.z += fwd * delta
 		m.position.x = _base_x[i] + ground_manager.road_x_at(maxf(-m.position.z, 0.0))
+		_update_fish_hole(m)
 		if m.position.z > DESPAWN_Z:
 			m.queue_free()
 			_active.remove_at(i)
 			_base_x.remove_at(i)
 
-func _spawn(base_x: float) -> void:
-	var m := mound_scene.instantiate() as Node3D
+	_update_active_fish(delta, fwd)
+
+func _spawn(prop: int, side: int) -> void:
+	if _is_side_blocked(side):
+		return
+
+	var scene := _scene_for_prop(prop)
+	if not scene:
+		return
+
+	var m := scene.instantiate() as Node3D
 	for child in m.get_children():
 		if child is Camera3D or child is Light3D:
 			child.queue_free()
 	for child in m.find_children("*", "MeshInstance3D", true, false):
 		(child as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	m.position = Vector3(base_x + ground_manager.road_x_at(maxf(-SPAWN_Z, 0.0)), 0.0, SPAWN_Z)
-	m.scale = Vector3(MOUND_SCALE_X, MOUND_SCALE_Y, MOUND_SCALE_Z)
+	var base_x := _base_x_for_prop(prop, side)
+	m.position = Vector3(base_x + ground_manager.road_x_at(maxf(-SPAWN_Z, 0.0)), _y_for_prop(prop), SPAWN_Z)
+	m.scale = _scale_for_prop(prop)
+	if prop == PROP_FISH_HOLE:
+		m.rotation.y = FISH_HOLE_ROTATION_Y
+	m.set_meta("prop", prop)
+	m.set_meta("side", side)
+	m.set_meta("prev_z", m.position.z)
+	m.set_meta("fish_fired", false)
 	add_child(m)
 	_active.append(m)
 	_base_x.append(base_x)
+
+func _is_side_blocked(side: int) -> bool:
+	if trench_manager and trench_manager.has_method("is_side_occupied"):
+		return trench_manager.is_side_occupied(side, SPAWN_Z, SIDE_BLOCK_Z_MARGIN)
+	return false
+
+func _scene_for_prop(prop: int) -> PackedScene:
+	if prop == PROP_FISH_HOLE:
+		return fish_hole_scene
+	return mound_scene
+
+func _base_x_for_prop(prop: int, side: int) -> float:
+	if prop == PROP_FISH_HOLE:
+		return FISH_HOLE_X_RIGHT if side > 0 else -FISH_HOLE_X_LEFT
+	return MOUND_X_RIGHT if side > 0 else -MOUND_X_LEFT
+
+func _scale_for_prop(prop: int) -> Vector3:
+	if prop == PROP_FISH_HOLE:
+		return Vector3(FISH_HOLE_SCALE_X, FISH_HOLE_SCALE_Y, FISH_HOLE_SCALE_Z)
+	return Vector3(MOUND_SCALE_X, MOUND_SCALE_Y, MOUND_SCALE_Z)
+
+func _y_for_prop(prop: int) -> float:
+	if prop == PROP_FISH_HOLE:
+		return FISH_HOLE_Y
+	return 0.0
+
+func _update_fish_hole(hole: Node3D) -> void:
+	if int(hole.get_meta("prop", PROP_MOUND)) != PROP_FISH_HOLE:
+		return
+	if hole.get_meta("fish_fired", false):
+		return
+	var prev_z: float = hole.get_meta("prev_z", hole.position.z)
+	hole.set_meta("prev_z", hole.position.z)
+	if prev_z < FISH_TRIGGER_Z and hole.position.z >= FISH_TRIGGER_Z:
+		hole.set_meta("fish_fired", true)
+		_spawn_fish_from_hole(hole)
+
+func _spawn_fish_from_hole(hole: Node3D) -> void:
+	if not fish_scene or not target:
+		return
+
+	var side: int = int(hole.get_meta("side", SIDE_RIGHT))
+	var player_on_hole_side := signf(target.position.x) == float(side)
+	if is_zero_approx(target.position.x):
+		player_on_hole_side = false
+
+	var fish := fish_scene.instantiate() as Node3D
+	for child in fish.get_children():
+		if child is Camera3D or child is Light3D:
+			child.queue_free()
+	for child in fish.find_children("*", "MeshInstance3D", true, false):
+		(child as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+	var start := Vector3(hole.position.x, FISH_Y, hole.position.z)
+	var end_x: float
+	var end_z_offset: float
+	if player_on_hole_side:
+		end_x = side * FISH_SHORT_LAND_X
+		end_z_offset = FISH_SHORT_LAND_Z_OFFSET
+	else:
+		end_x = -side * FISH_LONG_LAND_X
+		end_z_offset = FISH_LONG_LAND_Z_OFFSET
+	var end := Vector3(end_x + ground_manager.road_x_at(maxf(-(hole.position.z + end_z_offset), 0.0)), FISH_Y, hole.position.z + end_z_offset)
+
+	fish.position = start
+	fish.scale = Vector3.ONE * FISH_SCALE
+	fish.rotation.y = FISH_ROTATION_Y
+	add_child(fish)
+	_active_fish.append({
+		"node": fish,
+		"start": start,
+		"end": end,
+		"t": 0.0,
+	})
+
+func _update_active_fish(delta: float, fwd: float) -> void:
+	for i in range(_active_fish.size() - 1, -1, -1):
+		var entry := _active_fish[i]
+		var fish := entry["node"] as Node3D
+		if not is_instance_valid(fish):
+			_active_fish.remove_at(i)
+			continue
+
+		var t: float = float(entry["t"]) + delta / FISH_DURATION
+		entry["t"] = t
+		var start: Vector3 = entry["start"]
+		var end: Vector3 = entry["end"]
+		start.z += fwd * delta
+		end.z += fwd * delta
+		entry["start"] = start
+		entry["end"] = end
+
+		var clamped_t := clampf(t, 0.0, 1.0)
+		var pos := start.lerp(end, clamped_t)
+		pos.y += sin(clamped_t * PI) * FISH_ARC_HEIGHT
+		fish.position = pos
+		_face_fish_along_arc(fish, start, end, clamped_t)
+
+		if _fish_touched_player(fish) or t >= 1.0:
+			fish.queue_free()
+			_active_fish.remove_at(i)
+
+func _face_fish_along_arc(fish: Node3D, start: Vector3, end: Vector3, t: float) -> void:
+	var tangent := end - start
+	tangent.y = cos(t * PI) * FISH_ARC_HEIGHT
+	if tangent.length_squared() > 0.001:
+		fish.look_at(fish.global_position + tangent.normalized(), Vector3.UP)
+		fish.rotate_y(FISH_ROTATION_Y)
+
+func _fish_touched_player(fish: Node3D) -> bool:
+	if not target:
+		return false
+	var player_center: Vector3 = target.global_position + Vector3(0.0, 0.8, 0.0)
+	return fish.global_position.distance_to(player_center) <= FISH_COLLISION_RADIUS

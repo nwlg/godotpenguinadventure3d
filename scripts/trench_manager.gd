@@ -26,7 +26,14 @@ var _next_spawn_dist: float = SPAWN_INTERVAL
 var _next_side: int = 1       # +1 derecha, -1 izquierda
 var _active: Array[Node3D] = []
 
+func is_side_occupied(side: int, z: float, z_margin: float) -> bool:
+	for t in _active:
+		if int(t.get_meta("side", 0)) == side and absf(t.position.z - z) <= z_margin:
+			return true
+	return false
+
 func _ready() -> void:
+	add_to_group("trench_manager")
 	await get_tree().process_frame
 	target = get_tree().get_first_node_in_group("player")
 	ground_manager = get_tree().get_first_node_in_group("ground_manager")
