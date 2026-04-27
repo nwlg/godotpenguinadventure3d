@@ -16,10 +16,10 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if not target:
 		return
-	var desired := Vector3(target.global_position.x, target.global_position.y, 0.0) + offset
+	var desired := Vector3(target.global_position.x, 0.0, 0.0) + offset
 	if xr_camera:
 		desired.y -= maxf(xr_camera.position.y, hmd_height_compensation)
 	else:
 		desired.y -= hmd_height_compensation
 	global_position = global_position.lerp(desired, follow_speed * delta)
-	look_at(target.global_position + look_ahead, Vector3.UP)
+	look_at(Vector3(target.global_position.x, 0.0, target.global_position.z) + look_ahead, Vector3.UP)

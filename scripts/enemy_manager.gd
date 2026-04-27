@@ -1,15 +1,19 @@
 extends Node3D
 
-const SPAWN_INTERVAL: float = 6.0 * 30.0  # every 6 tiles
-const SPAWN_Z: float = -5.0 * 30.0        # far back of visible road
-const DESPAWN_Z: float = 18.0             # behind camera
+const SPAWN_INTERVAL: float = 1.0 * 30.0
+const SPAWN_Z: float = -5.0 * 30.0
+const DESPAWN_Z: float = 18.0
 const LANE_LIMIT: float = 4.0
-const ENEMY_SPEED: float = 6.0   # velocidad propia hacia la cámara (m/s)
-const BOUNCE_HEIGHT: float = 1.55  # altura máxima del bote
-const GROUND_DIP: float    = 0.35 # cuánto se hunde en el suelo al tocar
-const BOUNCE_FREQ: float = 4.0    # frecuencia del bote (mayor = más rápido)
-const MAX_SQUISH_V: float = 0.45  # aplastamiento vertical en impacto
-const MAX_SQUISH_H: float = 0.30  # aplastamiento horizontal en cima
+const ENEMY_SPEED: float = 6.0
+const BOUNCE_HEIGHT: float = 1.55
+const GROUND_DIP: float    = 0.35
+const BOUNCE_FREQ: float = 4.0
+const MAX_SQUISH_V: float = 0.45
+const MAX_SQUISH_H: float = 0.30
+const LAUNCH_GRAVITY: float = -20.0
+const HIT_HALF_X: float = 1.5
+const HIT_HALF_Y: float = 1.5
+const HIT_HALF_Z: float = 1.5
 
 var target
 var ground_manager
@@ -20,6 +24,7 @@ var _active: Array[Node3D] = []
 var _time: float = 0.0
 
 func _ready() -> void:
+	add_to_group("enemy_manager")
 	await get_tree().process_frame
 	target = get_tree().get_first_node_in_group("player")
 	ground_manager = get_tree().get_first_node_in_group("ground_manager")
@@ -40,6 +45,18 @@ func _process(delta: float) -> void:
 
 	for i in range(_active.size() - 1, -1, -1):
 		var blob: Node3D = _active[i]
+
+		if blob.has_meta("launched"):
+			var vy: float = blob.get_meta("launch_vy") + LAUNCH_GRAVITY * delta
+			blob.set_meta("launch_vy", vy)
+			blob.position.y += vy * delta
+			blob.position.x += float(blob.get_meta("launch_vx")) * delta
+			blob.position.z += fwd * delta
+			if blob.position.y < -5.0 or blob.position.z > DESPAWN_Z:
+				blob.queue_free()
+				_active.remove_at(i)
+			continue
+
 		blob.position.z += (fwd + ENEMY_SPEED) * delta
 		blob.position.x = _blob_base_x(blob) + ground_manager.road_x_at(maxf(-blob.position.z, 0.0))
 		var phase: float = blob.get_meta("phase")
@@ -63,6 +80,24 @@ func _process(delta: float) -> void:
 		if blob.position.z > DESPAWN_Z:
 			blob.queue_free()
 			_active.remove_at(i)
+
+func check_shot_hit(shot_pos: Vector3) -> bool:
+	for i in range(_active.size() - 1, -1, -1):
+		var blob: Node3D = _active[i]
+		if blob.has_meta("launched"):
+			continue
+		var check_node := blob.get_meta("mesh_node") as Node3D if blob.has_meta("mesh_node") else blob
+		var diff := check_node.global_position - shot_pos
+		if absf(diff.x) < HIT_HALF_X and absf(diff.y) < HIT_HALF_Y and absf(diff.z) < HIT_HALF_Z:
+			_launch_blob(blob)
+			return true
+	return false
+
+func _launch_blob(blob: Node3D) -> void:
+	blob.set_meta("launched", true)
+	var dir := 1.0 if randf() > 0.5 else -1.0
+	blob.set_meta("launch_vx", (dir * randf_range(6.0, 12.0))+5.0)
+	blob.set_meta("launch_vy", 10.0)
 
 func _spawn_blob() -> void:
 	var blob := blob_scene.instantiate() as Node3D

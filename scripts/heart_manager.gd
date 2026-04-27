@@ -1,6 +1,6 @@
 extends Node3D
 
-const SPAWN_INTERVAL: float = 4.0 * 30.0  # cada 4 tiles
+const SPAWN_INTERVAL: float = 8.0 * 30.0  # cada 4 tiles
 
 const HEART_SPEED_X: float      = 1.5   # velocidad lateral (m/s)
 const HEART_SPAWN_X: float      = 5.8   # X del borde de spawn (casi en el borde)

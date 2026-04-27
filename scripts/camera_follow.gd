@@ -14,6 +14,6 @@ func _process(delta: float) -> void:
 		return
 	# El pingüino no avanza en Z, solo se mueve lateralmente y salta.
 	# La cámara sigue X e Y pero mantiene Z fija.
-	var desired := Vector3(target.global_position.x, target.global_position.y, 0.0) + offset
+	var desired := Vector3(target.global_position.x, 0.0, 0.0) + offset
 	global_position = global_position.lerp(desired, follow_speed * delta)
-	look_at(target.global_position + Vector3(0, 0.0, -5.0), Vector3.UP)
+	look_at(Vector3(target.global_position.x, 0.0, target.global_position.z) + Vector3(0, 0.0, -5.0), Vector3.UP)

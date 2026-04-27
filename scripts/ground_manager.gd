@@ -95,6 +95,8 @@ func _spawn_tree(pine: PackedScene, x: float, z: float) -> void:
 	for child in tree.get_children():
 		if child is Camera3D or child is Light3D:
 			child.queue_free()
+	for child in tree.find_children("*", "MeshInstance3D", true, false):
+		(child as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(tree)
 	trees.append(tree)
 	tree_sides.append(1 if x > 0 else -1)
