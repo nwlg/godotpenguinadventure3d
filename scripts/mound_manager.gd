@@ -182,7 +182,7 @@ func _spawn_fish_from_hole(hole: Node3D) -> void:
 		if child is Camera3D or child is Light3D:
 			child.queue_free()
 	for child in fish.find_children("*", "MeshInstance3D", true, false):
-		(child as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_enable_mesh_shadows(child as MeshInstance3D)
 
 	var start := Vector3(hole.position.x, FISH_Y, hole.position.z)
 	var travel_dir := side if player_outside_hole else -side
@@ -226,6 +226,11 @@ func _update_active_fish(delta: float, _fwd: float) -> void:
 					_catch_fish_sfx.play()
 			fish.queue_free()
 			_active_fish.remove_at(i)
+
+func _enable_mesh_shadows(mesh: MeshInstance3D) -> void:
+	if not mesh:
+		return
+	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 
 func _face_fish_along_arc(fish: Node3D, start: Vector3, end: Vector3, t: float) -> void:
 	var progress_tangent := 6.0 * t * (1.0 - t)

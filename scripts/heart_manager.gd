@@ -15,6 +15,8 @@ const HEART_COLORS: Array[Color] = [
 	Color(0.45, 0.85, 1.0),   # light blue
 	Color(1.0,  0.9,  0.0),   # yellow
 ]
+const HEART_BLUE_INDEX: int = 2
+const HEART_YELLOW_INDEX: int = 3
 
 const HEART_COLOR_CHANGE_SFX_PATH: String = "res://sound/sfx/heart_color_change.wav"
 
@@ -35,6 +37,8 @@ var _active: Array = []
 func _ready() -> void:
 	await get_tree().process_frame
 	target = get_tree().get_first_node_in_group("player")
+	if target and target.has_signal("kingdom_cloud_boosted"):
+		target.kingdom_cloud_boosted.connect(_on_kingdom_cloud_boosted)
 	ground_manager = get_tree().get_first_node_in_group("ground_manager")
 	heart_scene = load("res://assets/heart.blend") as PackedScene
 	if not heart_scene:
@@ -61,11 +65,7 @@ func _process(delta: float) -> void:
 	_time += delta
 	var on_floor: bool = target.is_on_floor()
 	if not _was_on_floor and on_floor:
-		_color_index = (_color_index + 1) % HEART_COLORS.size()
-		for entry in _active:
-			_apply_color(entry.node)
-		if _active.size() > 0 and _heart_color_sfx and _heart_color_sfx.stream:
-			_heart_color_sfx.play()
+		_cycle_heart_color()
 	_was_on_floor = on_floor
 
 	var _fwd: float = target.forward_speed
@@ -90,9 +90,10 @@ func _process(delta: float) -> void:
 		# Colecta (distancia al mesh visual)
 		var diff: Vector3 = Vector3(visual_x, h.position.y, h.position.z) - target.position
 		if diff.length() < COLLECT_RADIUS:
+			var collected_color_index := _color_index
 			h.queue_free()
 			_active.remove_at(i)
-			_on_collected()
+			_on_collected(collected_color_index)
 			continue
 
 		# Sale por el lado contrario
@@ -131,5 +132,33 @@ func _apply_color(h: Node3D) -> void:
 	for child in h.find_children("*", "MeshInstance3D", true, false):
 		(child as MeshInstance3D).material_override = mat
 
-func _on_collected() -> void:
-	pass  # aquí irá la lógica futura (puntos, vida, etc.)
+func _cycle_heart_color() -> void:
+	_color_index = _next_heart_color_index()
+	for entry in _active:
+		_apply_color(entry.node)
+	if _active.size() > 0 and _heart_color_sfx and _heart_color_sfx.stream:
+		_heart_color_sfx.play()
+
+func _next_heart_color_index() -> int:
+	var next_index := _color_index
+	for _i in range(HEART_COLORS.size()):
+		next_index = (next_index + 1) % HEART_COLORS.size()
+		if not _should_skip_heart_color(next_index):
+			return next_index
+	return _color_index
+
+func _should_skip_heart_color(color_index: int) -> bool:
+	if not target or not target.has_method("has_active_superpower"):
+		return false
+	if not target.has_active_superpower():
+		return false
+	return color_index == HEART_BLUE_INDEX or color_index == HEART_YELLOW_INDEX
+
+func _on_kingdom_cloud_boosted() -> void:
+	_cycle_heart_color()
+
+func _on_collected(color_index: int) -> void:
+	if color_index == HEART_BLUE_INDEX and target and target.has_method("activate_kingdom_cloud"):
+		target.activate_kingdom_cloud()
+	elif color_index == HEART_YELLOW_INDEX and target and target.has_method("activate_color_power"):
+		target.activate_color_power()

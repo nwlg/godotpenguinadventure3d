@@ -100,6 +100,19 @@ func check_shot_hit(shot_pos: Vector3) -> bool:
 			return true
 	return false
 
+func check_player_power_hit(player_pos: Vector3) -> bool:
+	var hit := false
+	for i in range(_active.size() - 1, -1, -1):
+		var blob: Node3D = _active[i]
+		if blob.has_meta("launched"):
+			continue
+		var check_node := blob.get_meta("mesh_node") as Node3D if blob.has_meta("mesh_node") else blob
+		var diff := check_node.global_position - player_pos
+		if absf(diff.x) < HIT_HALF_X and absf(diff.y) < HIT_HALF_Y and absf(diff.z) < HIT_HALF_Z:
+			_launch_blob(blob)
+			hit = true
+	return hit
+
 func _launch_blob(blob: Node3D) -> void:
 	blob.set_meta("launched", true)
 	var dir := 1.0 if randf() > 0.5 else -1.0

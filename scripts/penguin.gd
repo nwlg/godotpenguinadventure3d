@@ -1,5 +1,7 @@
 extends CharacterBody3D
 
+signal kingdom_cloud_boosted
+
 @export var side_speed: float = 5.0
 @export var accel: float = 6.0
 @export var decel: float = 8.0
@@ -17,6 +19,42 @@ const SINK_SPEED: float = 6.0
 const ESCAPE_SPEED_RATIO: float = 0.25
 const JUMP_SFX_PATH: String = "res://sound/sfx/jump.wav"
 const DROP_SFX_PATH: String = "res://sound/sfx/drop.wav"
+const SUPERPOWER_MUSIC_PATH: String = "res://sound/music/08 - SUPER POWER.mp3"
+const SUPERPOWER_DURATION: float = 20.0
+const KINGDOM_CLOUD_PATH: String = "res://assets/kingdom_cloud.blend"
+const KINGDOM_CLOUD_JUMP_FORCE: float = 2.0
+const KINGDOM_CLOUD_GRAVITY: float = -3.0
+const KINGDOM_CLOUD_FALL_SPEED: float = -2.2
+const KINGDOM_CLOUD_MAX_Y: float = 2.5
+const KINGDOM_CLOUD_GROUND_Y: float = 0.75
+const KINGDOM_CLOUD_START_Y: float = 1.45
+const KINGDOM_CLOUD_OFFSET: Vector3 = Vector3(0.0, -0.35, 0.12)
+const KINGDOM_CLOUD_SCALE: float = 0.30
+const KINGDOM_CLOUD_SCALE_PULSE_MIN: float = 0.29
+const KINGDOM_CLOUD_SCALE_PULSE_MAX: float = 0.31
+const KINGDOM_CLOUD_SCALE_PULSE_SEC: float = 0.3
+const KINGDOM_CLOUD_MIN_SCALE: float = 0.30
+const KINGDOM_CLOUD_ALPHA: float = 0.4
+const COLOR_POWER_CHANGES_PER_SEC: float = 12.0
+const COLOR_POWER_EMISSION: float = 2.5
+const COLOR_POWER_BRIGHTNESS: float = 0.6
+const MSX_COLORS: Array[Color] = [
+	Color8(0, 0, 0),
+	Color8(62, 184, 73),
+	Color8(116, 208, 125),
+	Color8(89, 85, 224),
+	Color8(128, 118, 241),
+	Color8(185, 94, 81),
+	Color8(101, 219, 239),
+	Color8(219, 101, 89),
+	Color8(255, 137, 125),
+	Color8(204, 195, 94),
+	Color8(222, 208, 135),
+	Color8(58, 162, 65),
+	Color8(183, 102, 181),
+	Color8(204, 204, 204),
+	Color8(255, 255, 255),
+]
 
 # Rig animation
 const WING_FLAP_COUNT: int = 3
@@ -25,9 +63,9 @@ const R_WING_MAX_DEG: float = 65.0
 const L_WING_MAX_DEG: float = 65.0
 const WING_FLAP_AXIS: Vector3 = Vector3(1.0, 0.0, 0.0)  # bone local X → up/down flap
 
-const FOOT_MAX_RATE: float = 8.0           # rad/s a velocidad máxima
+const FOOT_MAX_RATE: float = 16.0          # rad/s a velocidad máxima
 const FOOT_STEP_Z_RADIUS: float = 0.45
-const FOOT_STEP_Y_LIFT: float = 0.7 #0.3
+const FOOT_STEP_Y_LIFT: float = 0.7
 
 enum State { NORMAL, SINKING, TRAPPED }
 var _state: State = State.NORMAL
@@ -35,6 +73,7 @@ var _sink_target_y: float = 0.0
 
 var forward_speed: float = 0.0
 var ground_manager
+var enemy_manager
 var _jump_button_was_pressed: bool = false
 var _jump_buttons_were_pressed: Dictionary = {}
 var _input_debug_timer: float = 0.0
@@ -43,6 +82,23 @@ var _vr_jump_was_pressed: bool = false
 var _vr_quit_was_pressed: bool = false
 var _jump_sfx: AudioStreamPlayer
 var _drop_sfx: AudioStreamPlayer
+var _music_player: AudioStreamPlayer
+var _normal_music_stream: AudioStream
+var _superpower_music_stream: AudioStream
+var _kingdom_cloud_scene: PackedScene
+var _kingdom_cloud: Node3D
+var _kingdom_cloud_timer: float = 0.0
+var _kingdom_cloud_active: bool = false
+var _kingdom_cloud_velocity_y: float = 0.0
+var _kingdom_cloud_scale_time: float = 0.0
+var _kingdom_cloud_alpha_mat: StandardMaterial3D
+var _kingdom_cloud_alpha_materials: Dictionary = {}
+var _color_power_timer: float = 0.0
+var _color_power_tick: float = 0.0
+var _color_power_index: int = 0
+var _color_power_active: bool = false
+var _color_power_mat: StandardMaterial3D
+var _player_mesh_materials: Dictionary = {}
 
 var _skeleton: Skeleton3D
 var _bone_r_wing: int = -1
@@ -66,9 +122,12 @@ func _ready() -> void:
 	await get_tree().process_frame
 	_strip_imported_scene_helpers()
 	ground_manager = get_tree().get_first_node_in_group("ground_manager")
+	enemy_manager = get_tree().get_first_node_in_group("enemy_manager")
 	_align_feet_to_floor()
 	_xr_right = get_tree().root.find_child("XRControllerRight", true, false) as XRController3D
 	_setup_sfx()
+	_setup_music()
+	_setup_kingdom_cloud()
 	_setup_rig()
 
 
@@ -92,6 +151,66 @@ func _strip_imported_scene_helpers() -> void:
 	if not model:
 		return
 	for child in model.find_children("*", "", true, false):
+		if child is Camera3D or child is Light3D:
+			child.queue_free()
+
+func activate_kingdom_cloud() -> void:
+	if not _kingdom_cloud_scene:
+		return
+	if _color_power_active:
+		_deactivate_color_power(false)
+	if not _kingdom_cloud or not is_instance_valid(_kingdom_cloud):
+		_kingdom_cloud = _kingdom_cloud_scene.instantiate() as Node3D
+		_kingdom_cloud.name = "KingdomCloud"
+		_strip_helpers_from(_kingdom_cloud)
+		for child in _kingdom_cloud.find_children("*", "MeshInstance3D", true, false):
+			(child as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(_kingdom_cloud)
+	_kingdom_cloud.position = KINGDOM_CLOUD_OFFSET
+	_kingdom_cloud.scale = Vector3.ONE * KINGDOM_CLOUD_SCALE
+	_kingdom_cloud.visible = true
+	_kingdom_cloud_timer = SUPERPOWER_DURATION
+	_kingdom_cloud_active = true
+	_kingdom_cloud_velocity_y = 0.0
+	_kingdom_cloud_scale_time = 0.0
+	position.y = maxf(position.y, KINGDOM_CLOUD_START_Y)
+	_apply_kingdom_cloud_alpha()
+	_play_superpower_music()
+
+func activate_color_power() -> void:
+	if _kingdom_cloud_active:
+		_deactivate_kingdom_cloud(false)
+	if not _color_power_mat:
+		_color_power_mat = StandardMaterial3D.new()
+		_color_power_mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
+		_color_power_mat.emission_enabled = true
+		_color_power_mat.roughness = 0.2
+	if _player_mesh_materials.is_empty():
+		_capture_player_materials()
+	_color_power_timer = SUPERPOWER_DURATION
+	_color_power_tick = 0.0
+	_color_power_active = true
+	_apply_color_power_color()
+	_play_superpower_music()
+
+func has_active_superpower() -> bool:
+	return _kingdom_cloud_active or _color_power_active
+
+func _setup_kingdom_cloud() -> void:
+	_kingdom_cloud_scene = load(KINGDOM_CLOUD_PATH) as PackedScene
+	if not _kingdom_cloud_scene:
+		push_warning("Penguin: no se pudo cargar kingdom_cloud.blend")
+
+func _setup_music() -> void:
+	_music_player = get_tree().root.find_child("Music", true, false) as AudioStreamPlayer
+	if _music_player:
+		_normal_music_stream = _music_player.stream
+	_superpower_music_stream = load(SUPERPOWER_MUSIC_PATH) as AudioStream
+	if not _superpower_music_stream:
+		push_warning("Penguin: no se pudo cargar 08 - SUPER POWER.mp3")
+
+func _strip_helpers_from(node: Node) -> void:
+	for child in node.find_children("*", "", true, false):
 		if child is Camera3D or child is Light3D:
 			child.queue_free()
 
@@ -125,6 +244,7 @@ func _play_sfx(player: AudioStreamPlayer) -> void:
 
 func _physics_process(delta: float) -> void:
 	_update_rig(delta)
+	_update_color_power(delta)
 
 	if _xr_right:
 		var quit_pressed := _xr_right.is_button_pressed("primary_click")
@@ -147,6 +267,10 @@ func _physics_process(delta: float) -> void:
 			_play_sfx(_jump_sfx)
 			_wing_flap_active = true
 			_wing_phase = 0.0
+		return
+
+	if _kingdom_cloud_active:
+		_update_kingdom_cloud(delta)
 		return
 
 	if not is_on_floor():
@@ -173,6 +297,176 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 
 	position.x = clampf(position.x, -lane_limit, lane_limit)
+
+func _update_kingdom_cloud(delta: float) -> void:
+	_kingdom_cloud_timer -= delta
+	_update_kingdom_cloud_scale(delta)
+	if _jump_just_pressed():
+		_kingdom_cloud_velocity_y = KINGDOM_CLOUD_JUMP_FORCE
+		kingdom_cloud_boosted.emit()
+		_play_sfx(_jump_sfx)
+		_wing_flap_active = true
+		_wing_phase = 0.0
+
+	_kingdom_cloud_velocity_y = maxf(_kingdom_cloud_velocity_y + KINGDOM_CLOUD_GRAVITY * delta, KINGDOM_CLOUD_FALL_SPEED)
+	position.y += _kingdom_cloud_velocity_y * delta
+	if position.y > KINGDOM_CLOUD_MAX_Y:
+		position.y = KINGDOM_CLOUD_MAX_Y
+		_kingdom_cloud_velocity_y = minf(_kingdom_cloud_velocity_y, 0.0)
+
+	var speed_axis := _speed_axis()
+	if speed_axis > 0.0:
+		forward_speed = minf(forward_speed + accel * delta, max_speed)
+	elif speed_axis < 0.0:
+		forward_speed = maxf(forward_speed - decel * delta, 0.0)
+
+	var lateral: float = _lateral_axis() * side_speed
+	if ground_manager and forward_speed > 0.0:
+		lateral -= ground_manager.road_curve_velocity(forward_speed) * centrifugal_factor
+	position.x = clampf(position.x + lateral * delta, -lane_limit, lane_limit)
+	velocity = Vector3.ZERO
+
+	if position.y <= KINGDOM_CLOUD_GROUND_Y:
+		position.y = KINGDOM_CLOUD_GROUND_Y
+		_deactivate_kingdom_cloud()
+	elif _kingdom_cloud_timer <= 0.0:
+		_deactivate_kingdom_cloud()
+
+func _update_kingdom_cloud_scale(delta: float) -> void:
+	if not _kingdom_cloud or not is_instance_valid(_kingdom_cloud):
+		return
+	_kingdom_cloud_scale_time += delta
+	var phase := TAU * _kingdom_cloud_scale_time / KINGDOM_CLOUD_SCALE_PULSE_SEC
+	var pulse_t := (sin(phase) + 1.0) * 0.5
+	var pulse := lerpf(KINGDOM_CLOUD_SCALE_PULSE_MIN, KINGDOM_CLOUD_SCALE_PULSE_MAX, pulse_t)
+	var scale_value := maxf(
+		KINGDOM_CLOUD_MIN_SCALE,
+		KINGDOM_CLOUD_SCALE + pulse
+	)
+	_kingdom_cloud.scale = Vector3.ONE * scale_value
+
+func _apply_kingdom_cloud_alpha() -> void:
+	if not _kingdom_cloud_alpha_mat:
+		_kingdom_cloud_alpha_mat = StandardMaterial3D.new()
+		_kingdom_cloud_alpha_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_kingdom_cloud_alpha_mat.albedo_color = Color(1.0, 1.0, 1.0, KINGDOM_CLOUD_ALPHA)
+		_kingdom_cloud_alpha_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_kingdom_cloud_alpha_mat.roughness = 0.35
+	_apply_alpha_to_meshes($PentaroModel)
+	_apply_alpha_to_meshes(_kingdom_cloud)
+
+func _apply_alpha_to_meshes(root: Node) -> void:
+	if not root:
+		return
+	for child in root.find_children("*", "MeshInstance3D", true, false):
+		var mi := child as MeshInstance3D
+		if not mi:
+			continue
+		if not _kingdom_cloud_alpha_materials.has(mi):
+			_kingdom_cloud_alpha_materials[mi] = mi.material_override
+		mi.material_override = _kingdom_cloud_alpha_mat
+
+func _restore_kingdom_cloud_alpha() -> void:
+	for mesh in _kingdom_cloud_alpha_materials.keys():
+		var mi := mesh as MeshInstance3D
+		if is_instance_valid(mi):
+			mi.material_override = _kingdom_cloud_alpha_materials[mesh]
+	_kingdom_cloud_alpha_materials.clear()
+
+func _deactivate_kingdom_cloud(restore_music: bool = true) -> void:
+	_kingdom_cloud_active = false
+	_kingdom_cloud_timer = 0.0
+	_kingdom_cloud_velocity_y = 0.0
+	_restore_kingdom_cloud_alpha()
+	if _kingdom_cloud and is_instance_valid(_kingdom_cloud):
+		_kingdom_cloud.visible = false
+		_kingdom_cloud.scale = Vector3.ONE * KINGDOM_CLOUD_SCALE
+	velocity = Vector3.ZERO
+	if restore_music:
+		_restore_normal_music_if_no_superpower()
+
+func _play_superpower_music() -> void:
+	if not _music_player or not _superpower_music_stream:
+		return
+	if _music_player.stream == _superpower_music_stream:
+		return
+	_music_player.stop()
+	_music_player.stream = _superpower_music_stream
+	if _music_player.stream is AudioStreamMP3:
+		(_music_player.stream as AudioStreamMP3).loop = true
+	_music_player.play()
+
+func _restore_normal_music() -> void:
+	if not _music_player or not _normal_music_stream:
+		return
+	if _music_player.stream == _normal_music_stream and _music_player.playing:
+		return
+	_music_player.stop()
+	_music_player.stream = _normal_music_stream
+	_music_player.play()
+
+func _restore_normal_music_if_no_superpower() -> void:
+	if not _kingdom_cloud_active and not _color_power_active:
+		_restore_normal_music()
+
+func _update_color_power(delta: float) -> void:
+	if not _color_power_active:
+		return
+	_color_power_timer -= delta
+	_color_power_tick += delta
+	var tick_time := 1.0 / COLOR_POWER_CHANGES_PER_SEC
+	while _color_power_tick >= tick_time:
+		_color_power_tick -= tick_time
+		_color_power_index = (_color_power_index + 1) % MSX_COLORS.size()
+		_apply_color_power_color()
+	if enemy_manager and enemy_manager.has_method("check_player_power_hit"):
+		enemy_manager.check_player_power_hit(global_position + Vector3(0.0, 0.8, 0.0))
+	if _color_power_timer <= 0.0:
+		_deactivate_color_power()
+
+func _capture_player_materials() -> void:
+	var model: Node3D = $PentaroModel
+	if not model:
+		return
+	for child in model.find_children("*", "MeshInstance3D", true, false):
+		var mi := child as MeshInstance3D
+		var surfaces: Array = []
+		if mi.mesh:
+			for surface in range(mi.mesh.get_surface_count()):
+				surfaces.append(mi.get_surface_override_material(surface))
+		_player_mesh_materials[mi] = {
+			"material_override": mi.material_override,
+			"surface_overrides": surfaces,
+		}
+
+func _apply_color_power_color() -> void:
+	if not _color_power_mat:
+		return
+	var color := MSX_COLORS[_color_power_index] * COLOR_POWER_BRIGHTNESS
+	color.a = 1.0
+	_color_power_mat.albedo_color = color
+	_color_power_mat.emission = color
+	_color_power_mat.emission_energy_multiplier = COLOR_POWER_EMISSION
+	for mesh in _player_mesh_materials.keys():
+		var mi := mesh as MeshInstance3D
+		if is_instance_valid(mi):
+			mi.material_override = _color_power_mat
+
+func _deactivate_color_power(restore_music: bool = true) -> void:
+	_color_power_active = false
+	_color_power_timer = 0.0
+	for mesh in _player_mesh_materials.keys():
+		var mi := mesh as MeshInstance3D
+		if not is_instance_valid(mi):
+			continue
+		var data: Dictionary = _player_mesh_materials[mesh]
+		mi.material_override = data["material_override"]
+		var surfaces: Array = data["surface_overrides"]
+		if mi.mesh:
+			for surface in range(mini(mi.mesh.get_surface_count(), surfaces.size())):
+				mi.set_surface_override_material(surface, surfaces[surface])
+	if restore_music:
+		_restore_normal_music_if_no_superpower()
 
 func _vr_right_stick_axis(axis: StringName) -> float:
 	if not _xr_right:
