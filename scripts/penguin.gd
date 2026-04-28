@@ -18,6 +18,17 @@ const ESCAPE_SPEED_RATIO: float = 0.25
 const JUMP_SFX_PATH: String = "res://sound/sfx/jump.wav"
 const DROP_SFX_PATH: String = "res://sound/sfx/drop.wav"
 
+# Rig animation
+const WING_FLAP_COUNT: int = 3
+const WING_FLAP_SPEED: float = 9.0         # rad/s — velocidad de aleteo
+const R_WING_MAX_DEG: float = 65.0
+const L_WING_MAX_DEG: float = 65.0
+const WING_FLAP_AXIS: Vector3 = Vector3(1.0, 0.0, 0.0)  # bone local X → up/down flap
+
+const FOOT_MAX_RATE: float = 8.0           # rad/s a velocidad máxima
+const FOOT_STEP_Z_RADIUS: float = 0.45
+const FOOT_STEP_Y_LIFT: float = 0.7 #0.3
+
 enum State { NORMAL, SINKING, TRAPPED }
 var _state: State = State.NORMAL
 var _sink_target_y: float = 0.0
@@ -33,6 +44,21 @@ var _vr_quit_was_pressed: bool = false
 var _jump_sfx: AudioStreamPlayer
 var _drop_sfx: AudioStreamPlayer
 
+var _skeleton: Skeleton3D
+var _bone_r_wing: int = -1
+var _bone_l_wing: int = -1
+var _bone_r_foot: int = -1
+var _bone_l_foot: int = -1
+var _orig_r_wing: Quaternion = Quaternion.IDENTITY
+var _orig_l_wing: Quaternion = Quaternion.IDENTITY
+var _orig_r_foot: Quaternion = Quaternion.IDENTITY
+var _orig_l_foot: Quaternion = Quaternion.IDENTITY
+var _orig_r_foot_pos: Vector3 = Vector3.ZERO
+var _orig_l_foot_pos: Vector3 = Vector3.ZERO
+var _wing_flap_active: bool = false
+var _wing_phase: float = 0.0
+var _foot_phase: float = 0.0
+
 const GRAVITY: float = -20.0
 
 func _ready() -> void:
@@ -43,6 +69,7 @@ func _ready() -> void:
 	_align_feet_to_floor()
 	_xr_right = get_tree().root.find_child("XRControllerRight", true, false) as XRController3D
 	_setup_sfx()
+	_setup_rig()
 
 
 func _align_feet_to_floor() -> void:
@@ -97,6 +124,8 @@ func _play_sfx(player: AudioStreamPlayer) -> void:
 		player.play()
 
 func _physics_process(delta: float) -> void:
+	_update_rig(delta)
+
 	if _xr_right:
 		var quit_pressed := _xr_right.is_button_pressed("primary_click")
 		if quit_pressed and not _vr_quit_was_pressed:
@@ -116,6 +145,8 @@ func _physics_process(delta: float) -> void:
 			velocity.y = jump_force
 			_state = State.NORMAL
 			_play_sfx(_jump_sfx)
+			_wing_flap_active = true
+			_wing_phase = 0.0
 		return
 
 	if not is_on_floor():
@@ -123,6 +154,8 @@ func _physics_process(delta: float) -> void:
 	elif _jump_just_pressed():
 		velocity.y = jump_force
 		_play_sfx(_jump_sfx)
+		_wing_flap_active = true
+		_wing_phase = 0.0
 
 	var speed_axis := _speed_axis()
 	if speed_axis > 0.0:
@@ -192,6 +225,73 @@ func _joypad_devices() -> Array[int]:
 	if devices.is_empty():
 		devices.append(joystick_device)
 	return devices
+
+func _setup_rig() -> void:
+	_skeleton = $PentaroModel/Pentaro_Motion_Rig/Skeleton3D as Skeleton3D
+	if not _skeleton:
+		push_warning("Penguin: no se encontró Skeleton3D")
+		return
+	_bone_r_wing = _skeleton.find_bone("R_wing_flap")
+	_bone_l_wing = _skeleton.find_bone("L_wing_flap")
+	_bone_r_foot = _skeleton.find_bone("R_foot_step")
+	_bone_l_foot = _skeleton.find_bone("L_foot_step")
+	if _bone_r_wing >= 0: _orig_r_wing = _skeleton.get_bone_pose_rotation(_bone_r_wing)
+	if _bone_l_wing >= 0: _orig_l_wing = _skeleton.get_bone_pose_rotation(_bone_l_wing)
+	if _bone_r_foot >= 0:
+		_orig_r_foot = _skeleton.get_bone_pose_rotation(_bone_r_foot)
+		_orig_r_foot_pos = _skeleton.get_bone_pose_position(_bone_r_foot)
+	if _bone_l_foot >= 0:
+		_orig_l_foot = _skeleton.get_bone_pose_rotation(_bone_l_foot)
+		_orig_l_foot_pos = _skeleton.get_bone_pose_position(_bone_l_foot)
+
+func _update_rig(delta: float) -> void:
+	if not _skeleton:
+		return
+
+	# Alas: aletean 3 veces al saltar (cada flap: 0→max→0)
+	if _wing_flap_active:
+		_wing_phase += WING_FLAP_SPEED * delta
+		var total := float(WING_FLAP_COUNT) * PI
+		if _wing_phase >= total:
+			_wing_phase = 0.0
+			_wing_flap_active = false
+			_set_bone_rot(_bone_r_wing, _orig_r_wing, WING_FLAP_AXIS, 0.0)
+			_set_bone_rot(_bone_l_wing, _orig_l_wing, WING_FLAP_AXIS, 0.0)
+		else:
+			var flap_t := sin(fmod(_wing_phase, PI))
+			_set_bone_rot(_bone_r_wing, _orig_r_wing, WING_FLAP_AXIS, flap_t * deg_to_rad(R_WING_MAX_DEG))
+			_set_bone_rot(_bone_l_wing, _orig_l_wing, WING_FLAP_AXIS, flap_t * deg_to_rad(L_WING_MAX_DEG))
+
+	# Pies: caminan cuando está en el suelo y en movimiento
+	if is_on_floor() and forward_speed > 0.0:
+		var rate := clampf(forward_speed / max_speed, 0.05, 1.0) * FOOT_MAX_RATE
+		_foot_phase += rate * delta
+		_set_foot_step(_bone_r_foot, _orig_r_foot, _orig_r_foot_pos, _foot_phase)
+		_set_foot_step(_bone_l_foot, _orig_l_foot, _orig_l_foot_pos, _foot_phase + PI)
+	else:
+		_set_bone_rot(_bone_r_foot, _orig_r_foot, Vector3.RIGHT, 0.0)
+		_set_bone_rot(_bone_l_foot, _orig_l_foot, Vector3.RIGHT, 0.0)
+		_set_bone_pos(_bone_r_foot, _orig_r_foot_pos)
+		_set_bone_pos(_bone_l_foot, _orig_l_foot_pos)
+
+func _set_bone_rot(idx: int, base: Quaternion, axis: Vector3, angle: float) -> void:
+	if idx >= 0:
+		_skeleton.set_bone_pose_rotation(idx, base * Quaternion(axis, angle))
+
+func _set_bone_pos(idx: int, pose_pos: Vector3) -> void:
+	if idx >= 0:
+		_skeleton.set_bone_pose_position(idx, pose_pos)
+
+func _set_foot_step(idx: int, base_rot: Quaternion, base_pos: Vector3, phase: float) -> void:
+	if idx < 0:
+		return
+	var offset := Vector3(
+		0.0,
+		absf(cos(phase)) * FOOT_STEP_Y_LIFT,
+		cos(phase) * FOOT_STEP_Z_RADIUS
+	)
+	_skeleton.set_bone_pose_rotation(idx, base_rot)
+	_skeleton.set_bone_pose_position(idx, base_pos + offset)
 
 func _jump_just_pressed() -> bool:
 	if Input.is_action_just_pressed("ui_accept"):
