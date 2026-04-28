@@ -15,6 +15,8 @@ extends CharacterBody3D
 const SINK_DEPTH: float = 0.7
 const SINK_SPEED: float = 6.0
 const ESCAPE_SPEED_RATIO: float = 0.25
+const JUMP_SFX_PATH: String = "res://sound/sfx/jump.wav"
+const DROP_SFX_PATH: String = "res://sound/sfx/drop.wav"
 
 enum State { NORMAL, SINKING, TRAPPED }
 var _state: State = State.NORMAL
@@ -27,6 +29,8 @@ var _jump_buttons_were_pressed: Dictionary = {}
 var _input_debug_timer: float = 0.0
 var _xr_right: XRController3D
 var _vr_jump_was_pressed: bool = false
+var _jump_sfx: AudioStreamPlayer
+var _drop_sfx: AudioStreamPlayer
 
 const GRAVITY: float = -20.0
 
@@ -37,6 +41,7 @@ func _ready() -> void:
 	ground_manager = get_tree().get_first_node_in_group("ground_manager")
 	_align_feet_to_floor()
 	_xr_right = get_tree().root.find_child("XRControllerRight", true, false) as XRController3D
+	_setup_sfx()
 
 
 func _align_feet_to_floor() -> void:
@@ -69,6 +74,26 @@ func enter_trench() -> void:
 	velocity = Vector3.ZERO
 	_sink_target_y = position.y - SINK_DEPTH
 	_state = State.SINKING
+	_play_sfx(_drop_sfx)
+
+func _setup_sfx() -> void:
+	_jump_sfx = AudioStreamPlayer.new()
+	_jump_sfx.stream = load(JUMP_SFX_PATH) as AudioStream
+	_jump_sfx.volume_db = 0.0
+	add_child(_jump_sfx)
+	if not _jump_sfx.stream:
+		push_warning("Penguin: no se pudo cargar jump.wav")
+
+	_drop_sfx = AudioStreamPlayer.new()
+	_drop_sfx.stream = load(DROP_SFX_PATH) as AudioStream
+	_drop_sfx.volume_db = 0.0
+	add_child(_drop_sfx)
+	if not _drop_sfx.stream:
+		push_warning("Penguin: no se pudo cargar drop.wav")
+
+func _play_sfx(player: AudioStreamPlayer) -> void:
+	if player and player.stream:
+		player.play()
 
 func _physics_process(delta: float) -> void:
 	if _state == State.SINKING:
@@ -83,12 +108,14 @@ func _physics_process(delta: float) -> void:
 			forward_speed = max_speed * ESCAPE_SPEED_RATIO
 			velocity.y = jump_force
 			_state = State.NORMAL
+			_play_sfx(_jump_sfx)
 		return
 
 	if not is_on_floor():
 		velocity.y += GRAVITY * delta
 	elif _jump_just_pressed():
 		velocity.y = jump_force
+		_play_sfx(_jump_sfx)
 
 	var speed_axis := _speed_axis()
 	if speed_axis > 0.0:
@@ -126,11 +153,20 @@ func _lateral_axis() -> float:
 func _speed_axis() -> float:
 	var keyboard := Input.get_axis("ui_down", "ui_up")
 	var joystick := -_strongest_joy_axis(JOY_AXIS_LEFT_Y)
-	var vr := _vr_right_stick_axis(&"y")
+	var vr := _vr_speed_axis()
 	var best := keyboard
 	if absf(joystick) > absf(best): best = joystick
 	if absf(vr) > absf(best): best = vr
 	return best
+
+func _vr_speed_axis() -> float:
+	if not _xr_right:
+		return 0.0
+	var accelerate := _xr_right.is_button_pressed("by_button")
+	var brake := _xr_right.is_button_pressed("ax_button")
+	if accelerate == brake:
+		return 0.0
+	return 1.0 if accelerate else -1.0
 
 func _strongest_joy_axis(axis: JoyAxis) -> float:
 	var strongest := 0.0
@@ -169,7 +205,7 @@ func _jump_just_pressed() -> bool:
 				any_just_pressed = true
 			_jump_buttons_were_pressed[key] = pressed
 	if _xr_right:
-		var vr_pressed := _xr_right.is_button_pressed("ax_button") or _xr_right.is_button_pressed("trigger_click")
+		var vr_pressed := _xr_right.is_button_pressed("trigger_click")
 		if vr_pressed and not _vr_jump_was_pressed:
 			any_just_pressed = true
 		_vr_jump_was_pressed = vr_pressed

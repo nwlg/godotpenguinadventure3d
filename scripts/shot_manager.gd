@@ -6,12 +6,14 @@ const SHOT_COOLDOWN: float = 0.5
 const SHOT_SCALE: float = 0.25
 const SHOT_SCALE_END: float = 0.35
 const SHOT_BODY_OFFSET: float = 0.9
+const SHOT_SFX_PATH: String = "res://sound/sfx/shot.wav"
 
 var _shot_scene: PackedScene
+var _shot_sfx: AudioStreamPlayer
 var _active_shots: Array[Dictionary] = []
 var _cooldown: float = 0.0
 var _xr_right: XRController3D
-var _by_was_pressed: bool = false
+var _grip_was_pressed: bool = false
 var _m_was_pressed: bool = false
 var target: Node3D
 var enemy_manager: Node3D
@@ -24,6 +26,12 @@ func _ready() -> void:
 	_shot_scene = load("res://assets/double_shot.blend") as PackedScene
 	if not _shot_scene:
 		push_warning("ShotManager: no se pudo cargar double_shot.blend")
+	_shot_sfx = AudioStreamPlayer.new()
+	_shot_sfx.stream = load(SHOT_SFX_PATH) as AudioStream
+	_shot_sfx.volume_db = 0.0
+	add_child(_shot_sfx)
+	if not _shot_sfx.stream:
+		push_warning("ShotManager: no se pudo cargar shot.wav")
 
 func _process(delta: float) -> void:
 	if not target:
@@ -34,7 +42,6 @@ func _process(delta: float) -> void:
 		_fire()
 		_cooldown = SHOT_COOLDOWN
 
-	var fwd: float = target.forward_speed
 	for i in range(_active_shots.size() - 1, -1, -1):
 		var entry: Dictionary = _active_shots[i]
 		var shot: Node3D = entry["node"]
@@ -65,6 +72,8 @@ func _fire() -> void:
 			child.queue_free()
 	_apply_emissive_red(shot)
 	add_child(shot)
+	if _shot_sfx and _shot_sfx.stream:
+		_shot_sfx.play()
 	# Set global_position AFTER add_child so the scene tree can resolve transforms correctly
 	shot.global_position = Vector3(
 		target.global_position.x,
@@ -87,12 +96,12 @@ func _shoot_just_pressed() -> bool:
 	var m_just := m_pressed and not _m_was_pressed
 	_m_was_pressed = m_pressed
 
-	var by_just := false
+	var grip_just := false
 	if _xr_right:
-		var by_pressed := _xr_right.is_button_pressed("by_button")
-		by_just = by_pressed and not _by_was_pressed
-		_by_was_pressed = by_pressed
+		var grip_pressed := _xr_right.is_button_pressed("grip_click")
+		grip_just = grip_pressed and not _grip_was_pressed
+		_grip_was_pressed = grip_pressed
 	else:
-		_by_was_pressed = false
+		_grip_was_pressed = false
 
-	return m_just or by_just
+	return m_just or grip_just
