@@ -16,10 +16,13 @@ const HEART_COLORS: Array[Color] = [
 	Color(1.0,  0.9,  0.0),   # yellow
 ]
 
-var target 
+const HEART_COLOR_CHANGE_SFX_PATH: String = "res://sound/sfx/heart_color_change.wav"
+
+var target
 var ground_manager
 var heart_scene: PackedScene
 var _mats: Array[StandardMaterial3D] = []
+var _heart_color_sfx: AudioStreamPlayer
 
 var _next_spawn_dist: float = SPAWN_INTERVAL
 var _time: float = 0.0
@@ -36,6 +39,10 @@ func _ready() -> void:
 	heart_scene = load("res://assets/heart.blend") as PackedScene
 	if not heart_scene:
 		push_warning("HeartManager: no se pudo cargar heart.blend")
+	_heart_color_sfx = AudioStreamPlayer.new()
+	_heart_color_sfx.stream = load(HEART_COLOR_CHANGE_SFX_PATH) as AudioStream
+	_heart_color_sfx.volume_db = 0.0
+	add_child(_heart_color_sfx)
 	for col in HEART_COLORS:
 		var m := StandardMaterial3D.new()
 		m.albedo_color = col
@@ -57,6 +64,8 @@ func _process(delta: float) -> void:
 		_color_index = (_color_index + 1) % HEART_COLORS.size()
 		for entry in _active:
 			_apply_color(entry.node)
+		if _active.size() > 0 and _heart_color_sfx and _heart_color_sfx.stream:
+			_heart_color_sfx.play()
 	_was_on_floor = on_floor
 
 	var _fwd: float = target.forward_speed

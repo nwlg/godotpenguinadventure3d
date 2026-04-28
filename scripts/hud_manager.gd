@@ -16,7 +16,7 @@ const HUD_HEIGHT: int = 36
 const VR_HUD_DISTANCE: float = 1.35
 const VR_HUD_Y: float = -0.42
 const VR_LABEL_PIXEL_SIZE: float = 0.00115
-const VR_LABEL_FONT_SIZE: int = 36
+const VR_LABEL_FONT_SIZE: int = 36+20+20
 const VR_SPEED_SQUARE_SIZE: Vector2 = Vector2(0.035, 0.06)
 const VR_SPEED_SQUARE_SEP: float = 0.012
 
@@ -126,19 +126,19 @@ func _build_vr_hud() -> void:
 	_vr_hud.position = Vector3(0.0, VR_HUD_Y, -VR_HUD_DISTANCE)
 	xr_origin.add_child(_vr_hud)
 
-	_vr_time_label = _vr_label("TIME%03d" % TIME_START, Vector3(-0.45, 0.005, 0.01))
+	_vr_time_label = _vr_label("TIME %03d" % TIME_START, Vector3(-0.60, 0.005, 0.01))
 	_vr_hud.add_child(_vr_time_label)
 
-	_vr_dist_label = _vr_label("DIST%04d" % int(DIST_START), Vector3(-0.17, 0.005, 0.01))
+	_vr_dist_label = _vr_label("DIST %04d" % int(DIST_START), Vector3(-0.20, 0.005, 0.01))
 	_vr_hud.add_child(_vr_dist_label)
 
-	_vr_fish_label = _vr_label("FISH%03d" % 0, Vector3(0.10, 0.005, 0.01))
+	_vr_fish_label = _vr_label("FISH %03d" % 0, Vector3(0.20, 0.005, 0.01))
 	_vr_hud.add_child(_vr_fish_label)
 
-	var sp_label := _vr_label("SP", Vector3(0.29, 0.005, 0.01))
+	var sp_label := _vr_label("SP", Vector3(0.52, 0.005, 0.01))
 	_vr_hud.add_child(sp_label)
 
-	var start_x := 0.35
+	var start_x := 0.62
 	for i in range(SPEED_SQUARES):
 		var sq := MeshInstance3D.new()
 		var mesh := QuadMesh.new()
@@ -189,13 +189,13 @@ func _process(delta: float) -> void:
 	var fwd: float = target.forward_speed
 	_dist_left = maxf(_dist_left - (fwd / TILE_LENGTH) * DIST_PER_TILE * delta, 0.0)
 
-	_time_label.text = "TIME%03d" % _time_left
-	_dist_label.text = "DIST%04d" % int(_dist_left)
+	_time_label.text = "TIME %03d" % _time_left
+	_dist_label.text = "DIST %04d" % int(_dist_left)
 	_fish_label.text = "🐟%03d" % _fish_count
 	if _vr_time_label:
-		_vr_time_label.text = "TIME%03d" % _time_left
-		_vr_dist_label.text = "DIST%04d" % int(_dist_left)
-		_vr_fish_label.text = "FISH%03d" % _fish_count
+		_vr_time_label.text = "TIME %03d" % _time_left
+		_vr_dist_label.text = "DIST %04d" % int(_dist_left)
+		_vr_fish_label.text = "FISH %03d" % _fish_count
 
 	var filled: int = clampi(int(fwd * 3.6 / SPEED_PER_SQUARE_KMH), 0, SPEED_SQUARES)
 	for i in range(SPEED_SQUARES):

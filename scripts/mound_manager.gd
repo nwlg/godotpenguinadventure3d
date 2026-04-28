@@ -49,12 +49,15 @@ const SPAWN_SEQUENCE: Array[Dictionary] = [
 	{"prop": PROP_FISH_HOLE, "sides": [SIDE_RIGHT, SIDE_LEFT]},
 ]
 
+const CATCH_FISH_SFX_PATH: String = "res://sound/sfx/catch_fish.wav"
+
 var target
 var ground_manager
 var trench_manager
 var mound_scene: PackedScene
 var fish_hole_scene: PackedScene
 var fish_scene: PackedScene
+var _catch_fish_sfx: AudioStreamPlayer
 
 # Primer mound: un tile después de la primera trench
 var _next_mound_dist: float = TRENCH_INTERVAL + TILE_LENGTH
@@ -79,6 +82,10 @@ func _ready() -> void:
 	fish_scene = load("res://assets/fish.blend") as PackedScene
 	if not fish_scene:
 		push_warning("MoundManager: no se pudo cargar fish.blend")
+	_catch_fish_sfx = AudioStreamPlayer.new()
+	_catch_fish_sfx.stream = load(CATCH_FISH_SFX_PATH) as AudioStream
+	_catch_fish_sfx.volume_db = 0.0
+	add_child(_catch_fish_sfx)
 
 func _process(delta: float) -> void:
 	if not target or not ground_manager:
@@ -234,6 +241,8 @@ func _update_active_fish(delta: float, _fwd: float) -> void:
 		if _fish_touched_player(fish) or t >= 1.0:
 			if _fish_touched_player(fish):
 				fish_caught.emit()
+				if _catch_fish_sfx and _catch_fish_sfx.stream:
+					_catch_fish_sfx.play()
 			fish.queue_free()
 			_active_fish.remove_at(i)
 

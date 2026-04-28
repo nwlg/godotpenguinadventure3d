@@ -15,9 +15,12 @@ const HIT_HALF_X: float = 1.5
 const HIT_HALF_Y: float = 1.5
 const HIT_HALF_Z: float = 1.5
 
+const ENEMY_KILLED_SFX_PATH: String = "res://sound/sfx/enemy_killed.wav"
+
 var target
 var ground_manager
 var blob_scene: PackedScene
+var _enemy_killed_sfx: AudioStreamPlayer
 
 var _next_spawn_dist: float = SPAWN_INTERVAL
 var _active: Array[Node3D] = []
@@ -31,6 +34,10 @@ func _ready() -> void:
 	blob_scene = load("res://assets/enemy_blob.blend") as PackedScene
 	if not blob_scene:
 		push_warning("EnemyManager: no se pudo cargar enemy_blob.blend")
+	_enemy_killed_sfx = AudioStreamPlayer.new()
+	_enemy_killed_sfx.stream = load(ENEMY_KILLED_SFX_PATH) as AudioStream
+	_enemy_killed_sfx.volume_db = 0.0
+	add_child(_enemy_killed_sfx)
 
 func _process(delta: float) -> void:
 	if not target or not blob_scene:
@@ -98,6 +105,8 @@ func _launch_blob(blob: Node3D) -> void:
 	var dir := 1.0 if randf() > 0.5 else -1.0
 	blob.set_meta("launch_vx", (dir * randf_range(6.0, 12.0))+5.0)
 	blob.set_meta("launch_vy", 10.0)
+	if _enemy_killed_sfx and _enemy_killed_sfx.stream:
+		_enemy_killed_sfx.play()
 
 func _spawn_blob() -> void:
 	var blob := blob_scene.instantiate() as Node3D

@@ -29,6 +29,7 @@ var _jump_buttons_were_pressed: Dictionary = {}
 var _input_debug_timer: float = 0.0
 var _xr_right: XRController3D
 var _vr_jump_was_pressed: bool = false
+var _vr_quit_was_pressed: bool = false
 var _jump_sfx: AudioStreamPlayer
 var _drop_sfx: AudioStreamPlayer
 
@@ -96,6 +97,12 @@ func _play_sfx(player: AudioStreamPlayer) -> void:
 		player.play()
 
 func _physics_process(delta: float) -> void:
+	if _xr_right:
+		var quit_pressed := _xr_right.is_button_pressed("primary_click")
+		if quit_pressed and not _vr_quit_was_pressed:
+			get_tree().quit()
+		_vr_quit_was_pressed = quit_pressed
+
 	if _state == State.SINKING:
 		position.y = move_toward(position.y, _sink_target_y, SINK_SPEED * delta)
 		if position.y <= _sink_target_y + 0.01:
