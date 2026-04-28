@@ -76,16 +76,29 @@ func _process(delta: float) -> void:
 
 func _spawn_trench(side: int) -> void:
 	var t := trench_scene.instantiate() as Node3D
-	for child in t.get_children():
+	for child in t.find_children("*", "", true, false):
 		if child is Camera3D or child is Light3D:
 			child.queue_free()
 	var center_x: float = TRENCH_CENTER_X_RIGHT if side > 0 else TRENCH_CENTER_X_LEFT
 	var sx: float = side * center_x
 	t.position = Vector3(sx + ground_manager.road_x_at(maxf(-SPAWN_Z, 0.0)), 0.25, SPAWN_Z)
 	t.scale = Vector3(TRENCH_SCALE_X, TRENCH_SCALE_Y, TRENCH_SCALE_Z)
-	for child in t.find_children("*", "MeshInstance3D", true, false):
-		(child as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_disable_trench_shadows(t)
 	t.set_meta("side_x", sx)
 	t.set_meta("side", side)
 	add_child(t)
 	_active.append(t)
+
+func _disable_trench_shadows(trench: Node3D) -> void:
+	for child in trench.find_children("*", "GeometryInstance3D", true, false):
+		var geo := child as GeometryInstance3D
+		geo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		geo.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	for child in trench.find_children("*", "MeshInstance3D", true, false):
+		var mesh_instance := child as MeshInstance3D
+		for surface_idx in mesh_instance.get_surface_override_material_count():
+			var material := mesh_instance.get_active_material(surface_idx)
+			if material is BaseMaterial3D:
+				var shadowless := material.duplicate() as BaseMaterial3D
+				shadowless.disable_receive_shadows = true
+				mesh_instance.set_surface_override_material(surface_idx, shadowless)

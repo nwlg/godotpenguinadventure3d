@@ -5,7 +5,7 @@ const TILE_WIDTH: float = 12.0
 const NUM_TILES: int = 6
 
 const TREE_SPACING: float = 10.0
-const TREE_X_OFFSET: float = 9.0
+const TREE_X_OFFSET: float = 11.5
 const NUM_TREE_PAIRS: int = 18
 const TREE_RECYCLE_Z: float = 20.0
 
@@ -85,13 +85,14 @@ func _build_trees() -> void:
 		return
 	for i in NUM_TREE_PAIRS:
 		var z := -i * TREE_SPACING
-		_spawn_tree(pine, -TREE_X_OFFSET, z)
-		_spawn_tree(pine,  TREE_X_OFFSET, z)
+		_spawn_tree(pine, -TREE_X_OFFSET, z, i * 2)
+		_spawn_tree(pine,  TREE_X_OFFSET, z, i * 2 + 1)
 
-func _spawn_tree(pine: PackedScene, x: float, z: float) -> void:
+func _spawn_tree(pine: PackedScene, x: float, z: float, idx: int = 0) -> void:
 	var tree := pine.instantiate() as Node3D
 	tree.position = Vector3(x, 0.0, z)
-	tree.scale = Vector3(4.0, 8.0, 4.0)
+	tree.scale = Vector3(6.0, 8.0, 10.0)
+	tree.rotation_degrees.y = idx * 45.0
 	for child in tree.get_children():
 		if child is Camera3D or child is Light3D:
 			child.queue_free()

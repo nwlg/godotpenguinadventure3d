@@ -1,5 +1,7 @@
 extends Node3D
 
+signal fish_caught
+
 const TILE_LENGTH: float = 30.0
 const TRENCH_INTERVAL: float = 2.0 * TILE_LENGTH  # debe coincidir con trench_manager
 const SPAWN_Z: float = -4.5 * TILE_LENGTH
@@ -20,7 +22,10 @@ const FISH_HOLE_ROTATION_Y: float = 0.0
 const SIDE_BLOCK_Z_MARGIN: float = TILE_LENGTH * 1.25
 const FISH_TRIGGER_Z: float = -20.0
 const FISH_DURATION: float = 1.9
-const FISH_ARC_HEIGHT: float = 3.2
+const FISH_ARC_HEIGHT: float = 5.0
+const FISH_ARC_PEAK_T: float = 0.62
+const FISH_XZ_AT_PEAK: float = 0.28
+const FISH_DESCENT_SPEED_EXP: float = 0.65
 const FISH_SCALE: float = 0.55
 const FISH_Y: float = 0.35
 const FISH_ROTATION_Y: float = 0.0
@@ -57,6 +62,7 @@ var _base_x: Array[float] = []
 var _active_fish: Array[Dictionary] = []
 
 func _ready() -> void:
+	add_to_group("mound_manager")
 	await get_tree().process_frame
 	target = get_tree().get_first_node_in_group("player")
 	ground_manager = get_tree().get_first_node_in_group("ground_manager")
@@ -175,15 +181,13 @@ func _spawn_fish_from_hole(hole: Node3D) -> void:
 	for child in fish.find_children("*", "MeshInstance3D", true, false):
 		(child as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
-	var start := Vector3(hole.position.x, FISH_Y, hole.position.z)
+	var start := Vector3(hole.position.x, FISH_Y, target.position.z)
 	var end_x: float
 	if player_on_hole_side:
 		end_x = side * FISH_SHORT_LAND_X
 	else:
 		end_x = -side * FISH_LONG_LAND_X
-	var fwd_at_spawn: float = target.forward_speed
-	var end_z_offset := maxf(target.position.z - hole.position.z - fwd_at_spawn * FISH_DURATION, 2.0)
-	var end := Vector3(end_x + ground_manager.road_x_at(maxf(-(hole.position.z + end_z_offset), 0.0)), FISH_Y, hole.position.z + end_z_offset)
+	var end := Vector3(end_x, FISH_Y, target.position.z)
 
 	fish.position = start
 	fish.scale = Vector3.ONE * FISH_SCALE
@@ -196,7 +200,7 @@ func _spawn_fish_from_hole(hole: Node3D) -> void:
 		"t": 0.0,
 	})
 
-func _update_active_fish(delta: float, fwd: float) -> void:
+func _update_active_fish(delta: float, _fwd: float) -> void:
 	for i in range(_active_fish.size() - 1, -1, -1):
 		var entry := _active_fish[i]
 		var fish := entry["node"] as Node3D
@@ -209,25 +213,53 @@ func _update_active_fish(delta: float, fwd: float) -> void:
 		var clamped_t := clampf(t, 0.0, 1.0)
 		var start: Vector3 = entry["start"]
 		var end: Vector3 = entry["end"]
-		start.z += fwd * delta
+		start.z = target.position.z
 		entry["start"] = start
-		end.z = target.position.z - fwd * (1.0 - clamped_t) * FISH_DURATION
+		end.z = target.position.z
 		entry["end"] = end
-		var pos := start.lerp(end, clamped_t)
-		pos.y += sin(clamped_t * PI) * FISH_ARC_HEIGHT
+		var x_frac := _fish_x_progress(clamped_t)
+		var pos := start.lerp(end, x_frac)
+		pos.z = target.position.z
+		pos.y += _fish_arc_height(clamped_t)
 		fish.position = pos
 		_face_fish_along_arc(fish, start, end, clamped_t)
 
 		if _fish_touched_player(fish) or t >= 1.0:
+			if _fish_touched_player(fish):
+				fish_caught.emit()
 			fish.queue_free()
 			_active_fish.remove_at(i)
 
 func _face_fish_along_arc(fish: Node3D, start: Vector3, end: Vector3, t: float) -> void:
 	var tangent := end - start
-	tangent.y = cos(t * PI) * FISH_ARC_HEIGHT
+	tangent.x *= _fish_x_tangent(t)
+	tangent.z = 0.0
+	tangent.y = _fish_arc_tangent_y(t)
 	if tangent.length_squared() > 0.001:
 		fish.look_at(fish.global_position + tangent.normalized(), Vector3.UP)
 		fish.rotate_y(FISH_ROTATION_Y)
+
+func _fish_x_progress(t: float) -> float:
+	if t <= FISH_ARC_PEAK_T:
+		return FISH_XZ_AT_PEAK * (t / FISH_ARC_PEAK_T)
+	var descent_t := (t - FISH_ARC_PEAK_T) / (1.0 - FISH_ARC_PEAK_T)
+	return FISH_XZ_AT_PEAK + (1.0 - FISH_XZ_AT_PEAK) * pow(descent_t, FISH_DESCENT_SPEED_EXP)
+
+func _fish_x_tangent(t: float) -> float:
+	if t <= FISH_ARC_PEAK_T:
+		return FISH_XZ_AT_PEAK / FISH_ARC_PEAK_T
+	var descent_t := maxf((t - FISH_ARC_PEAK_T) / (1.0 - FISH_ARC_PEAK_T), 0.001)
+	return (1.0 - FISH_XZ_AT_PEAK) * FISH_DESCENT_SPEED_EXP * pow(descent_t, FISH_DESCENT_SPEED_EXP - 1.0) / (1.0 - FISH_ARC_PEAK_T)
+
+func _fish_arc_height(t: float) -> float:
+	if t <= FISH_ARC_PEAK_T:
+		return sin((t / FISH_ARC_PEAK_T) * PI * 0.5) * FISH_ARC_HEIGHT
+	return sin(((1.0 - t) / (1.0 - FISH_ARC_PEAK_T)) * PI * 0.5) * FISH_ARC_HEIGHT
+
+func _fish_arc_tangent_y(t: float) -> float:
+	if t <= FISH_ARC_PEAK_T:
+		return cos((t / FISH_ARC_PEAK_T) * PI * 0.5) * FISH_ARC_HEIGHT / FISH_ARC_PEAK_T
+	return -cos(((1.0 - t) / (1.0 - FISH_ARC_PEAK_T)) * PI * 0.5) * FISH_ARC_HEIGHT / (1.0 - FISH_ARC_PEAK_T)
 
 func _fish_touched_player(fish: Node3D) -> bool:
 	if not target:

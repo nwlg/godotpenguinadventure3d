@@ -21,7 +21,6 @@ var _state: State = State.NORMAL
 var _sink_target_y: float = 0.0
 
 var forward_speed: float = 0.0
-var _speed_label: Label
 var ground_manager
 var _jump_button_was_pressed: bool = false
 var _jump_buttons_were_pressed: Dictionary = {}
@@ -33,22 +32,12 @@ const GRAVITY: float = -20.0
 
 func _ready() -> void:
 	add_to_group("player")
-	_create_hud()
 	await get_tree().process_frame
 	_strip_imported_scene_helpers()
 	ground_manager = get_tree().get_first_node_in_group("ground_manager")
 	_align_feet_to_floor()
 	_xr_right = get_tree().root.find_child("XRControllerRight", true, false) as XRController3D
 
-func _create_hud() -> void:
-	var canvas := CanvasLayer.new()
-	_speed_label = Label.new()
-	_speed_label.add_theme_font_size_override("font_size", 28)
-	_speed_label.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_speed_label.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	_speed_label.position = Vector2(-160, 12)
-	canvas.add_child(_speed_label)
-	add_child(canvas)
 
 func _align_feet_to_floor() -> void:
 	var model: Node3D = $PentaroModel
@@ -87,7 +76,6 @@ func _physics_process(delta: float) -> void:
 		if position.y <= _sink_target_y + 0.01:
 			position.y = _sink_target_y
 			_state = State.TRAPPED
-		_speed_label.text = "%.1f km/h" % 0.0
 		return
 
 	if _state == State.TRAPPED:
@@ -95,7 +83,6 @@ func _physics_process(delta: float) -> void:
 			forward_speed = max_speed * ESCAPE_SPEED_RATIO
 			velocity.y = jump_force
 			_state = State.NORMAL
-		_speed_label.text = "%.1f km/h" % 0.0
 		return
 
 	if not is_on_floor():
@@ -119,18 +106,18 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 
 	position.x = clampf(position.x, -lane_limit, lane_limit)
-	_speed_label.text = "%.1f km/h" % (forward_speed * 3.6)
 
-func _vr_right_stick() -> Vector2:
+func _vr_right_stick_axis(axis: StringName) -> float:
 	if not _xr_right:
-		return Vector2.ZERO
+		return 0.0
 	var v := _xr_right.get_vector2("primary")
-	return Vector2.ZERO if v.length() < joystick_deadzone else v
+	var value := v.x if axis == &"x" else v.y
+	return 0.0 if absf(value) < joystick_deadzone else value
 
 func _lateral_axis() -> float:
 	var keyboard := Input.get_axis("ui_left", "ui_right")
 	var joystick := _strongest_joy_axis(JOY_AXIS_LEFT_X)
-	var vr := _vr_right_stick().x
+	var vr := _vr_right_stick_axis(&"x")
 	var best := keyboard
 	if absf(joystick) > absf(best): best = joystick
 	if absf(vr) > absf(best): best = vr
@@ -139,7 +126,7 @@ func _lateral_axis() -> float:
 func _speed_axis() -> float:
 	var keyboard := Input.get_axis("ui_down", "ui_up")
 	var joystick := -_strongest_joy_axis(JOY_AXIS_LEFT_Y)
-	var vr := _vr_right_stick().y
+	var vr := _vr_right_stick_axis(&"y")
 	var best := keyboard
 	if absf(joystick) > absf(best): best = joystick
 	if absf(vr) > absf(best): best = vr
