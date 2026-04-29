@@ -74,6 +74,7 @@ var _sink_target_y: float = 0.0
 var forward_speed: float = 0.0
 var ground_manager
 var enemy_manager
+var rock_manager
 var _jump_button_was_pressed: bool = false
 var _jump_buttons_were_pressed: Dictionary = {}
 var _input_debug_timer: float = 0.0
@@ -123,6 +124,7 @@ func _ready() -> void:
 	_strip_imported_scene_helpers()
 	ground_manager = get_tree().get_first_node_in_group("ground_manager")
 	enemy_manager = get_tree().get_first_node_in_group("enemy_manager")
+	rock_manager = get_tree().get_first_node_in_group("rock_manager")
 	_align_feet_to_floor()
 	_xr_right = get_tree().root.find_child("XRControllerRight", true, false) as XRController3D
 	_setup_sfx()
@@ -195,6 +197,9 @@ func activate_color_power() -> void:
 
 func has_active_superpower() -> bool:
 	return _kingdom_cloud_active or _color_power_active
+
+func has_active_color_power() -> bool:
+	return _color_power_active
 
 func _setup_kingdom_cloud() -> void:
 	_kingdom_cloud_scene = load(KINGDOM_CLOUD_PATH) as PackedScene
@@ -421,6 +426,8 @@ func _update_color_power(delta: float) -> void:
 		_apply_color_power_color()
 	if enemy_manager and enemy_manager.has_method("check_player_power_hit"):
 		enemy_manager.check_player_power_hit(global_position + Vector3(0.0, 0.8, 0.0))
+	if rock_manager and rock_manager.has_method("check_player_power_hit"):
+		rock_manager.check_player_power_hit(global_position + Vector3(0.0, 0.8, 0.0))
 	if _color_power_timer <= 0.0:
 		_deactivate_color_power()
 

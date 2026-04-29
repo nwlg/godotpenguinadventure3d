@@ -14,6 +14,7 @@
 [ext_resource type="Script" uid="uid://cr7rhs3rmb55x" path="res://scripts/xr_origin_follow.gd" id="11_xrfollow"]
 [ext_resource type="Script" uid="uid://bepwn001flo1w" path="res://scripts/shot_manager.gd" id="12_shotscript"]
 [ext_resource type="Script" uid="uid://oej6omt1c3oa" path="res://scripts/hud_manager.gd" id="13_hudscript"]
+[ext_resource type="Script" uid="uid://opna5tuwpipy" path="res://scripts/rock_manager.gd" id="14_rockscript"]
 
 [sub_resource type="ProceduralSkyMaterial" id="SkySrc_1"]
 sky_top_color = Color(0.18, 0.38, 0.82, 1)
@@ -102,6 +103,9 @@ script = ExtResource("8_heartscript")
 
 [node name="ShotManager" type="Node3D" parent="." unique_id=1382940120]
 script = ExtResource("12_shotscript")
+
+[node name="RockManager" type="Node3D" parent="." unique_id=1664010218]
+script = ExtResource("14_rockscript")
 
 [node name="Music" type="AudioStreamPlayer" parent="." unique_id=1382940127]
 stream = ExtResource("9_music")
