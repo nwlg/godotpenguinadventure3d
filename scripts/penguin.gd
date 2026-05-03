@@ -56,16 +56,11 @@ const MSX_COLORS: Array[Color] = [
 	Color8(255, 255, 255),
 ]
 
-# Rig animation
-const WING_FLAP_COUNT: int = 3
-const WING_FLAP_SPEED: float = 9.0         # rad/s — velocidad de aleteo
-const R_WING_MAX_DEG: float = 65.0
-const L_WING_MAX_DEG: float = 65.0
-const WING_FLAP_AXIS: Vector3 = Vector3(1.0, 0.0, 0.0)  # bone local X → up/down flap
-
-const FOOT_MAX_RATE: float = 16.0          # rad/s a velocidad máxima
-const FOOT_STEP_Z_RADIUS: float = 0.45
-const FOOT_STEP_Y_LIFT: float = 0.7
+const WALK_ANIMATION: StringName = &"walk"
+const JUMP_ANIMATION: StringName = &"jump"
+const WALK_MIN_SPEED_SCALE: float = 0.35
+const WALK_MAX_SPEED_SCALE: float = 2.2
+const JUMP_ANIMATION_SPEED_SCALE: float = 1.6
 
 enum State { NORMAL, SINKING, TRAPPED }
 var _state: State = State.NORMAL
@@ -101,20 +96,8 @@ var _color_power_active: bool = false
 var _color_power_mat: StandardMaterial3D
 var _player_mesh_materials: Dictionary = {}
 
-var _skeleton: Skeleton3D
-var _bone_r_wing: int = -1
-var _bone_l_wing: int = -1
-var _bone_r_foot: int = -1
-var _bone_l_foot: int = -1
-var _orig_r_wing: Quaternion = Quaternion.IDENTITY
-var _orig_l_wing: Quaternion = Quaternion.IDENTITY
-var _orig_r_foot: Quaternion = Quaternion.IDENTITY
-var _orig_l_foot: Quaternion = Quaternion.IDENTITY
-var _orig_r_foot_pos: Vector3 = Vector3.ZERO
-var _orig_l_foot_pos: Vector3 = Vector3.ZERO
-var _wing_flap_active: bool = false
-var _wing_phase: float = 0.0
-var _foot_phase: float = 0.0
+var _model_animation_player: AnimationPlayer
+var _current_model_animation: StringName = &""
 
 const GRAVITY: float = -20.0
 
@@ -130,7 +113,7 @@ func _ready() -> void:
 	_setup_sfx()
 	_setup_music()
 	_setup_kingdom_cloud()
-	_setup_rig()
+	_setup_model_animation()
 
 
 func _align_feet_to_floor() -> void:
@@ -248,7 +231,6 @@ func _play_sfx(player: AudioStreamPlayer) -> void:
 		player.play()
 
 func _physics_process(delta: float) -> void:
-	_update_rig(delta)
 	_update_color_power(delta)
 
 	if _xr_right:
@@ -270,12 +252,12 @@ func _physics_process(delta: float) -> void:
 			velocity.y = jump_force
 			_state = State.NORMAL
 			_play_sfx(_jump_sfx)
-			_wing_flap_active = true
-			_wing_phase = 0.0
+			_play_jump_animation()
 		return
 
 	if _kingdom_cloud_active:
 		_update_kingdom_cloud(delta)
+		_update_model_animation()
 		return
 
 	if not is_on_floor():
@@ -283,8 +265,7 @@ func _physics_process(delta: float) -> void:
 	elif _jump_just_pressed():
 		velocity.y = jump_force
 		_play_sfx(_jump_sfx)
-		_wing_flap_active = true
-		_wing_phase = 0.0
+		_play_jump_animation()
 
 	var speed_axis := _speed_axis()
 	if speed_axis > 0.0:
@@ -302,6 +283,7 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 
 	position.x = clampf(position.x, -lane_limit, lane_limit)
+	_update_model_animation()
 
 func _update_kingdom_cloud(delta: float) -> void:
 	_kingdom_cloud_timer -= delta
@@ -310,8 +292,7 @@ func _update_kingdom_cloud(delta: float) -> void:
 		_kingdom_cloud_velocity_y = KINGDOM_CLOUD_JUMP_FORCE
 		kingdom_cloud_boosted.emit()
 		_play_sfx(_jump_sfx)
-		_wing_flap_active = true
-		_wing_phase = 0.0
+		_play_jump_animation()
 
 	_kingdom_cloud_velocity_y = maxf(_kingdom_cloud_velocity_y + KINGDOM_CLOUD_GRAVITY * delta, KINGDOM_CLOUD_FALL_SPEED)
 	position.y += _kingdom_cloud_velocity_y * delta
@@ -527,72 +508,55 @@ func _joypad_devices() -> Array[int]:
 		devices.append(joystick_device)
 	return devices
 
-func _setup_rig() -> void:
-	_skeleton = $PentaroModel/Pentaro_Motion_Rig/Skeleton3D as Skeleton3D
-	if not _skeleton:
-		push_warning("Penguin: no se encontró Skeleton3D")
+func _setup_model_animation() -> void:
+	_model_animation_player = $PentaroModel.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	if not _model_animation_player:
+		push_warning("Penguin: no se encontró AnimationPlayer en PentaroModel")
 		return
-	_bone_r_wing = _skeleton.find_bone("R_wing_flap")
-	_bone_l_wing = _skeleton.find_bone("L_wing_flap")
-	_bone_r_foot = _skeleton.find_bone("R_foot_step")
-	_bone_l_foot = _skeleton.find_bone("L_foot_step")
-	if _bone_r_wing >= 0: _orig_r_wing = _skeleton.get_bone_pose_rotation(_bone_r_wing)
-	if _bone_l_wing >= 0: _orig_l_wing = _skeleton.get_bone_pose_rotation(_bone_l_wing)
-	if _bone_r_foot >= 0:
-		_orig_r_foot = _skeleton.get_bone_pose_rotation(_bone_r_foot)
-		_orig_r_foot_pos = _skeleton.get_bone_pose_position(_bone_r_foot)
-	if _bone_l_foot >= 0:
-		_orig_l_foot = _skeleton.get_bone_pose_rotation(_bone_l_foot)
-		_orig_l_foot_pos = _skeleton.get_bone_pose_position(_bone_l_foot)
-
-func _update_rig(delta: float) -> void:
-	if not _skeleton:
-		return
-
-	# Alas: aletean 3 veces al saltar (cada flap: 0→max→0)
-	if _wing_flap_active:
-		_wing_phase += WING_FLAP_SPEED * delta
-		var total := float(WING_FLAP_COUNT) * PI
-		if _wing_phase >= total:
-			_wing_phase = 0.0
-			_wing_flap_active = false
-			_set_bone_rot(_bone_r_wing, _orig_r_wing, WING_FLAP_AXIS, 0.0)
-			_set_bone_rot(_bone_l_wing, _orig_l_wing, WING_FLAP_AXIS, 0.0)
-		else:
-			var flap_t := sin(fmod(_wing_phase, PI))
-			_set_bone_rot(_bone_r_wing, _orig_r_wing, WING_FLAP_AXIS, flap_t * deg_to_rad(R_WING_MAX_DEG))
-			_set_bone_rot(_bone_l_wing, _orig_l_wing, WING_FLAP_AXIS, flap_t * deg_to_rad(L_WING_MAX_DEG))
-
-	# Pies: caminan cuando está en el suelo y en movimiento
-	if is_on_floor() and forward_speed > 0.0:
-		var rate := clampf(forward_speed / max_speed, 0.05, 1.0) * FOOT_MAX_RATE
-		_foot_phase += rate * delta
-		_set_foot_step(_bone_r_foot, _orig_r_foot, _orig_r_foot_pos, _foot_phase)
-		_set_foot_step(_bone_l_foot, _orig_l_foot, _orig_l_foot_pos, _foot_phase + PI)
+	if _model_animation_player.has_animation(WALK_ANIMATION):
+		var walk := _model_animation_player.get_animation(WALK_ANIMATION)
+		walk.loop_mode = Animation.LOOP_LINEAR
 	else:
-		_set_bone_rot(_bone_r_foot, _orig_r_foot, Vector3.RIGHT, 0.0)
-		_set_bone_rot(_bone_l_foot, _orig_l_foot, Vector3.RIGHT, 0.0)
-		_set_bone_pos(_bone_r_foot, _orig_r_foot_pos)
-		_set_bone_pos(_bone_l_foot, _orig_l_foot_pos)
+		push_warning("Penguin: no se encontró la animación walk")
+	if _model_animation_player.has_animation(JUMP_ANIMATION):
+		var jump := _model_animation_player.get_animation(JUMP_ANIMATION)
+		jump.loop_mode = Animation.LOOP_LINEAR
+	else:
+		push_warning("Penguin: no se encontró la animación jump")
 
-func _set_bone_rot(idx: int, base: Quaternion, axis: Vector3, angle: float) -> void:
-	if idx >= 0:
-		_skeleton.set_bone_pose_rotation(idx, base * Quaternion(axis, angle))
-
-func _set_bone_pos(idx: int, pose_pos: Vector3) -> void:
-	if idx >= 0:
-		_skeleton.set_bone_pose_position(idx, pose_pos)
-
-func _set_foot_step(idx: int, base_rot: Quaternion, base_pos: Vector3, phase: float) -> void:
-	if idx < 0:
+func _update_model_animation() -> void:
+	if not _model_animation_player:
 		return
-	var offset := Vector3(
-		0.0,
-		absf(cos(phase)) * FOOT_STEP_Y_LIFT,
-		cos(phase) * FOOT_STEP_Z_RADIUS
-	)
-	_skeleton.set_bone_pose_rotation(idx, base_rot)
-	_skeleton.set_bone_pose_position(idx, base_pos + offset)
+	if not is_on_floor() or _kingdom_cloud_active:
+		_play_jump_animation()
+		return
+	if forward_speed > 0.05:
+		var speed_t := clampf(forward_speed / max_speed, 0.0, 1.0)
+		var speed_scale := lerpf(WALK_MIN_SPEED_SCALE, WALK_MAX_SPEED_SCALE, speed_t)
+		_play_model_animation(WALK_ANIMATION, speed_scale, 0.12)
+	else:
+		_stop_model_animation()
+
+func _play_jump_animation() -> void:
+	_play_model_animation(JUMP_ANIMATION, JUMP_ANIMATION_SPEED_SCALE, 0.05)
+
+func _play_model_animation(animation_name: StringName, speed_scale: float, blend: float) -> void:
+	if not _model_animation_player or not _model_animation_player.has_animation(animation_name):
+		return
+	if _current_model_animation != animation_name or not _model_animation_player.is_playing():
+		_model_animation_player.play(animation_name, blend, speed_scale)
+	else:
+		_model_animation_player.speed_scale = speed_scale
+	_current_model_animation = animation_name
+
+func _stop_model_animation() -> void:
+	if not _model_animation_player:
+		return
+	if _model_animation_player.is_playing():
+		_model_animation_player.stop()
+	if _current_model_animation != &"" and _model_animation_player.has_animation(_current_model_animation):
+		_model_animation_player.seek(0.0, true)
+	_current_model_animation = &""
 
 func _jump_just_pressed() -> bool:
 	if Input.is_action_just_pressed("ui_accept"):
