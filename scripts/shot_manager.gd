@@ -1,7 +1,7 @@
 extends Node3D
 
 const SHOT_SPEED: float = 20.0
-const SHOT_RANGE: float = 20.0
+const SHOT_RANGE: float = 10.0
 const SHOT_COOLDOWN: float = 0.5
 const SHOT_SCALE: float = 0.25
 const SHOT_SCALE_END: float = 0.45

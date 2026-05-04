@@ -5,7 +5,7 @@ signal kingdom_cloud_boosted
 @export var side_speed: float = 5.0
 @export var accel: float = 6.0
 @export var decel: float = 8.0
-@export var max_speed: float = 24.0
+@export var max_speed: float = 14.45
 @export var jump_force: float = 8.0
 @export var lane_limit: float = 4.5
 @export var centrifugal_factor: float = 0.5  # 0 = sin efecto, 1 = máximo
@@ -20,13 +20,13 @@ const ESCAPE_SPEED_RATIO: float = 0.25
 const JUMP_SFX_PATH: String = "res://sound/sfx/jump.wav"
 const DROP_SFX_PATH: String = "res://sound/sfx/drop.wav"
 const SUPERPOWER_MUSIC_PATH: String = "res://sound/music/08 - SUPER POWER.mp3"
-const SUPERPOWER_DURATION: float = 20.0
+const SUPERPOWER_DURATION: float = 30.0
 const KINGDOM_CLOUD_PATH: String = "res://assets/kingdom_cloud.blend"
 const KINGDOM_CLOUD_JUMP_FORCE: float = 2.0
 const KINGDOM_CLOUD_GRAVITY: float = -3.0
 const KINGDOM_CLOUD_FALL_SPEED: float = -2.2
-const KINGDOM_CLOUD_MAX_Y: float = 2.5
-const KINGDOM_CLOUD_GROUND_Y: float = 0.75
+const KINGDOM_CLOUD_MAX_Y: float = 3 #2.5
+const KINGDOM_CLOUD_GROUND_Y: float = 0.5 # 0.75
 const KINGDOM_CLOUD_START_Y: float = 1.45
 const KINGDOM_CLOUD_OFFSET: Vector3 = Vector3(0.0, -0.35, 0.12)
 const KINGDOM_CLOUD_SCALE: float = 0.30
@@ -60,7 +60,7 @@ const WALK_ANIMATION: StringName = &"walk"
 const JUMP_ANIMATION: StringName = &"jump"
 const WALK_MIN_SPEED_SCALE: float = 0.35
 const WALK_MAX_SPEED_SCALE: float = 2.2
-const JUMP_ANIMATION_SPEED_SCALE: float = 1.6
+const JUMP_ANIMATION_SPEED_SCALE: float = 1.2
 
 enum State { NORMAL, SINKING, TRAPPED }
 var _state: State = State.NORMAL
@@ -247,6 +247,7 @@ func _physics_process(delta: float) -> void:
 		return
 
 	if _state == State.TRAPPED:
+		_play_jump_animation()
 		if _jump_just_pressed():
 			forward_speed = max_speed * ESCAPE_SPEED_RATIO
 			velocity.y = jump_force
@@ -543,10 +544,11 @@ func _play_jump_animation() -> void:
 func _play_model_animation(animation_name: StringName, speed_scale: float, blend: float) -> void:
 	if not _model_animation_player or not _model_animation_player.has_animation(animation_name):
 		return
+	_model_animation_player.speed_scale = 1.0
 	if _current_model_animation != animation_name or not _model_animation_player.is_playing():
 		_model_animation_player.play(animation_name, blend, speed_scale)
 	else:
-		_model_animation_player.speed_scale = speed_scale
+		_model_animation_player.play(animation_name, -1.0, speed_scale)
 	_current_model_animation = animation_name
 
 func _stop_model_animation() -> void:
