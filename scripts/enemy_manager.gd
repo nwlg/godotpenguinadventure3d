@@ -5,6 +5,15 @@ const SPAWN_Z: float = -5.0 * 30.0
 const DESPAWN_Z: float = 18.0
 const LANE_LIMIT: float = 4.0
 const ENEMY_SPEED: float = 6.0
+const EAGLE_SPAWN_INTERVAL: float = 4.0 * 30.0
+const EAGLE_SPEED: float = 6.0
+const EAGLE_SCALE: float = 1.0
+const EAGLE_ANIMATION: StringName = &"Fly"
+const EAGLE_LOOP_CENTER_Y: float = 4.25
+const EAGLE_LOOP_RADIUS_X: float = 3.6
+const EAGLE_LOOP_RADIUS_Y: float = 2.05
+const EAGLE_LOOP_ANGULAR_SPEED: float = 1.25
+const EAGLE_LOOP_START_ANGLE: float = PI * 0.5
 const BOUNCE_HEIGHT: float = 1.55
 const GROUND_DIP: float    = 0.35
 const BOUNCE_FREQ: float = 4.0
@@ -20,10 +29,13 @@ const ENEMY_KILLED_SFX_PATH: String = "res://sound/sfx/enemy_killed.wav"
 var target
 var ground_manager
 var blob_scene: PackedScene
+var eagle_scene: PackedScene
 var _enemy_killed_sfx: AudioStreamPlayer
 
 var _next_spawn_dist: float = SPAWN_INTERVAL
+var _next_eagle_spawn_dist: float = EAGLE_SPAWN_INTERVAL
 var _active: Array[Node3D] = []
+var _active_eagles: Array[Node3D] = []
 var _time: float = 0.0
 
 func _ready() -> void:
@@ -34,21 +46,27 @@ func _ready() -> void:
 	blob_scene = load("res://assets/enemy_blob.blend") as PackedScene
 	if not blob_scene:
 		push_warning("EnemyManager: no se pudo cargar enemy_blob.blend")
+	eagle_scene = load("res://assets/eagle.blend") as PackedScene
+	if not eagle_scene:
+		push_warning("EnemyManager: no se pudo cargar eagle.blend")
 	_enemy_killed_sfx = AudioStreamPlayer.new()
 	_enemy_killed_sfx.stream = load(ENEMY_KILLED_SFX_PATH) as AudioStream
 	_enemy_killed_sfx.volume_db = 0.0
 	add_child(_enemy_killed_sfx)
 
 func _process(delta: float) -> void:
-	if not target or not blob_scene:
+	if not target or not ground_manager:
 		return
 	_time += delta
 	var fwd: float = target.forward_speed
 	var dist: float = ground_manager.total_distance
 
-	if dist >= _next_spawn_dist:
+	if blob_scene and dist >= _next_spawn_dist:
 		_spawn_blob()
 		_next_spawn_dist += SPAWN_INTERVAL
+	if eagle_scene and dist >= _next_eagle_spawn_dist:
+		_spawn_eagle()
+		_next_eagle_spawn_dist += EAGLE_SPAWN_INTERVAL
 
 	for i in range(_active.size() - 1, -1, -1):
 		var blob: Node3D = _active[i]
@@ -88,6 +106,25 @@ func _process(delta: float) -> void:
 			blob.queue_free()
 			_active.remove_at(i)
 
+	for i in range(_active_eagles.size() - 1, -1, -1):
+		var eagle: Node3D = _active_eagles[i]
+		var progress: float = float(eagle.get_meta("loop_progress")) + EAGLE_LOOP_ANGULAR_SPEED * delta
+		var angle: float = (
+			float(eagle.get_meta("loop_start_angle"))
+			+ float(eagle.get_meta("loop_dir")) * progress
+		)
+		eagle.set_meta("loop_progress", progress)
+		eagle.position.x = (
+			_blob_base_x(eagle)
+			+ cos(angle) * EAGLE_LOOP_RADIUS_X
+			+ ground_manager.road_x_at(0.0)
+		)
+		eagle.position.y = EAGLE_LOOP_CENTER_Y + sin(angle) * EAGLE_LOOP_RADIUS_Y
+		eagle.position.z = target.position.z
+		if progress >= TAU:
+			eagle.queue_free()
+			_active_eagles.remove_at(i)
+
 func check_shot_hit(shot_pos: Vector3) -> bool:
 	for i in range(_active.size() - 1, -1, -1):
 		var blob: Node3D = _active[i]
@@ -123,9 +160,7 @@ func _launch_blob(blob: Node3D) -> void:
 
 func _spawn_blob() -> void:
 	var blob := blob_scene.instantiate() as Node3D
-	for child in blob.get_children():
-		if child is Camera3D or child is Light3D:
-			child.queue_free()
+	_strip_import_helpers(blob)
 	var rx := randf_range(-LANE_LIMIT, LANE_LIMIT)
 	blob.position = Vector3(rx + ground_manager.road_x_at(maxf(-SPAWN_Z, 0.0)), 0.0, SPAWN_Z)
 	blob.set_meta("base_x", rx)
@@ -138,6 +173,40 @@ func _spawn_blob() -> void:
 	_apply_emissive_eyes(blob, meshes)
 	add_child(blob)
 	_active.append(blob)
+
+func _spawn_eagle() -> void:
+	var eagle := eagle_scene.instantiate() as Node3D
+	_strip_import_helpers(eagle)
+	var rx := randf_range(-LANE_LIMIT * 0.35, LANE_LIMIT * 0.35)
+	var start_angle := EAGLE_LOOP_START_ANGLE + randf_range(-0.25, 0.25)
+	var dir := 1.0 if randf() > 0.5 else -1.0
+	eagle.position = Vector3(
+		rx + cos(start_angle) * EAGLE_LOOP_RADIUS_X + ground_manager.road_x_at(0.0),
+		EAGLE_LOOP_CENTER_Y + sin(start_angle) * EAGLE_LOOP_RADIUS_Y,
+		target.position.z
+	)
+	eagle.set_meta("base_x", rx)
+	eagle.set_meta("loop_start_angle", start_angle)
+	eagle.set_meta("loop_progress", 0.0)
+	eagle.set_meta("loop_dir", dir)
+	eagle.scale = Vector3.ONE * EAGLE_SCALE
+	_play_eagle_fly(eagle)
+	add_child(eagle)
+	_active_eagles.append(eagle)
+
+func _strip_import_helpers(node: Node) -> void:
+	for child in node.find_children("*", "", true, false):
+		if child is Camera3D or child is Light3D:
+			child.queue_free()
+
+func _play_eagle_fly(eagle: Node3D) -> void:
+	var player := eagle.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	if not player or not player.has_animation(EAGLE_ANIMATION):
+		return
+	var animation := player.get_animation(EAGLE_ANIMATION)
+	if animation:
+		animation.loop_mode = Animation.LOOP_LINEAR
+	player.play(EAGLE_ANIMATION)
 
 func _apply_emissive_eyes(blob: Node3D, meshes: Array) -> void:
 	var eye_mat := StandardMaterial3D.new()

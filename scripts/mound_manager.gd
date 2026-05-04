@@ -30,6 +30,23 @@ const FISH_SCALE: float = 0.55
 const FISH_Y: float = 0.35
 const FISH_ROTATION_Y: float = 0.0
 const FISH_COLLISION_RADIUS: float = 0.9
+const SQUID_HOLE_INTERVAL: int = 3
+const SQUID_PATH: String = "res://assets/squid.blend"
+const SQUID_TOP_Y: float = 4.5
+const SQUID_RISE_SPEED: float = 3.0
+const SQUID_MOVE_SPEED: float = 0.35
+const SQUID_Z_OFFSET: float = -1.0 #0.75
+const SQUID_MIN_X: float = -5.25
+const SQUID_MAX_X: float = 5.25
+const SQUID_SHOOT_INTERVAL: float = 5.0
+const SQUID_SHOOT_DURATION: float = 3.0
+const SQUID_MAX_SCREEN_TIME: float = 40.0
+const SQUID_EXIT_LEFT_X: float = -7.0
+const SQUID_EXIT_RIGHT_X: float = 7.0
+const SQUID_EXIT_SPEED_MULTIPLIER: float = 1.4
+const SQUID_SCALE: float = 1.0
+const SQUID_MOVING_ANIMATION: StringName = &"moving"
+const SQUID_SHOOTING_ANIMATION: StringName = &"shooting"
 
 const PROP_MOUND: int = 0
 const PROP_FISH_HOLE: int = 1
@@ -52,6 +69,7 @@ var trench_manager
 var mound_scene: PackedScene
 var fish_hole_scene: PackedScene
 var fish_scene: PackedScene
+var squid_scene: PackedScene
 var _catch_fish_sfx: AudioStreamPlayer
 
 # Primer mound: un tile después de la primera trench
@@ -61,6 +79,8 @@ var _cycle: int = 0
 var _active: Array[Node3D] = []
 var _base_x: Array[float] = []
 var _active_fish: Array[Dictionary] = []
+var _fish_holes_spawned: int = 0
+var _active_squids: Array[Dictionary] = []
 
 func _ready() -> void:
 	add_to_group("mound_manager")
@@ -77,6 +97,9 @@ func _ready() -> void:
 	fish_scene = load("res://assets/fish.blend") as PackedScene
 	if not fish_scene:
 		push_warning("MoundManager: no se pudo cargar fish.blend")
+	squid_scene = load(SQUID_PATH) as PackedScene
+	if not squid_scene:
+		push_warning("MoundManager: no se pudo cargar squid.blend")
 	_catch_fish_sfx = AudioStreamPlayer.new()
 	_catch_fish_sfx.stream = load(CATCH_FISH_SFX_PATH) as AudioStream
 	_catch_fish_sfx.volume_db = 0.0
@@ -106,6 +129,7 @@ func _process(delta: float) -> void:
 			_base_x.remove_at(i)
 
 	_update_active_fish(delta, fwd)
+	_update_active_squids(delta)
 
 func _spawn(prop: int, side: int) -> void:
 	if _is_side_blocked(side):
@@ -126,6 +150,9 @@ func _spawn(prop: int, side: int) -> void:
 	m.scale = _scale_for_prop(prop)
 	if prop == PROP_FISH_HOLE:
 		m.rotation.y = FISH_HOLE_ROTATION_Y
+		_fish_holes_spawned += 1
+		if _fish_holes_spawned % SQUID_HOLE_INTERVAL == 0:
+			_spawn_squid_from_hole(m)
 	m.set_meta("prop", prop)
 	m.set_meta("side", side)
 	m.set_meta("prev_z", m.position.z)
@@ -133,6 +160,115 @@ func _spawn(prop: int, side: int) -> void:
 	add_child(m)
 	_active.append(m)
 	_base_x.append(base_x)
+
+func _spawn_squid_from_hole(hole: Node3D) -> void:
+	if not squid_scene or not target:
+		return
+	var squid := squid_scene.instantiate() as Node3D
+	_strip_helpers_from(squid)
+	for child in squid.find_children("*", "MeshInstance3D", true, false):
+		(child as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	squid.position = Vector3(hole.position.x, hole.position.y, target.position.z + SQUID_Z_OFFSET)
+	squid.scale = Vector3.ONE * SQUID_SCALE
+	add_child(squid)
+	var player := squid.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	_play_squid_animation(player, SQUID_MOVING_ANIMATION)
+	var move_direction := -1.0
+	if squid.position.x <= 0.0:
+		move_direction = 1.0
+	_active_squids.append({
+		"node": squid,
+		"player": player,
+		"state": "rise",
+		"life": 0.0,
+		"move_time": 0.0,
+		"shoot_time": 0.0,
+		"leaving": false,
+		"move_direction": move_direction,
+		"exit_direction": move_direction,
+	})
+
+func _update_active_squids(delta: float) -> void:
+	if not target:
+		return
+	for i in range(_active_squids.size() - 1, -1, -1):
+		var entry := _active_squids[i]
+		var squid := entry["node"] as Node3D
+		if not is_instance_valid(squid):
+			_active_squids.remove_at(i)
+			continue
+
+		entry["life"] = float(entry["life"]) + delta
+		squid.position.z = target.position.z + SQUID_Z_OFFSET
+
+		if bool(entry["leaving"]):
+			var exit_direction := float(entry["exit_direction"])
+			squid.position.x += SQUID_MOVE_SPEED * SQUID_EXIT_SPEED_MULTIPLIER * exit_direction * delta
+			_play_squid_animation(entry["player"] as AnimationPlayer, SQUID_MOVING_ANIMATION)
+			if squid.position.x <= SQUID_EXIT_LEFT_X or squid.position.x >= SQUID_EXIT_RIGHT_X:
+				squid.queue_free()
+				_active_squids.remove_at(i)
+			continue
+
+		if float(entry["life"]) >= SQUID_MAX_SCREEN_TIME:
+			entry["leaving"] = true
+			entry["exit_direction"] = -1.0 if squid.position.x < 0.0 else 1.0
+			continue
+
+		var state := str(entry["state"])
+		if state == "rise":
+			squid.position.y = move_toward(squid.position.y, SQUID_TOP_Y, SQUID_RISE_SPEED * delta)
+			_play_squid_animation(entry["player"] as AnimationPlayer, SQUID_MOVING_ANIMATION)
+			if absf(squid.position.y - SQUID_TOP_Y) <= 0.01:
+				squid.position.y = SQUID_TOP_Y
+				entry["state"] = "move"
+				entry["move_time"] = 0.0
+		elif state == "shoot":
+			entry["shoot_time"] = float(entry["shoot_time"]) + delta
+			_play_squid_animation(entry["player"] as AnimationPlayer, SQUID_SHOOTING_ANIMATION)
+			if float(entry["shoot_time"]) >= SQUID_SHOOT_DURATION:
+				entry["state"] = "move"
+				entry["move_time"] = 0.0
+		else:
+			var move_direction := float(entry["move_direction"])
+			squid.position.x += SQUID_MOVE_SPEED * move_direction * delta
+			if squid.position.x <= SQUID_MIN_X:
+				squid.position.x = SQUID_MIN_X
+				entry["move_direction"] = 1.0
+			elif squid.position.x >= SQUID_MAX_X:
+				squid.position.x = SQUID_MAX_X
+				entry["move_direction"] = -1.0
+			entry["move_time"] = float(entry["move_time"]) + delta
+			_play_squid_animation(entry["player"] as AnimationPlayer, SQUID_MOVING_ANIMATION)
+			if float(entry["move_time"]) >= SQUID_SHOOT_INTERVAL:
+				entry["state"] = "shoot"
+				entry["shoot_time"] = 0.0
+
+func _strip_helpers_from(node: Node) -> void:
+	for child in node.find_children("*", "", true, false):
+		if child is Camera3D or child is Light3D:
+			child.queue_free()
+
+func _play_squid_animation(player: AnimationPlayer, requested_name: StringName) -> void:
+	if not player:
+		return
+	var animation_name := _find_animation_case_insensitive(player, requested_name)
+	if animation_name == &"":
+		return
+	var animation := player.get_animation(animation_name)
+	if animation:
+		animation.loop_mode = Animation.LOOP_LINEAR
+	if player.current_animation != animation_name or not player.is_playing():
+		player.play(animation_name)
+
+func _find_animation_case_insensitive(player: AnimationPlayer, requested_name: StringName) -> StringName:
+	if player.has_animation(requested_name):
+		return requested_name
+	var wanted := String(requested_name).to_lower()
+	for animation_name in player.get_animation_list():
+		if String(animation_name).to_lower() == wanted:
+			return animation_name
+	return &""
 
 func _is_side_blocked(side: int) -> bool:
 	if trench_manager and trench_manager.has_method("is_side_occupied"):

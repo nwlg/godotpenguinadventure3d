@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cr6vq48r7jvsb"
-path="res://.godot/imported/eagle.png-46de853dd61c1c896911cf3602405822.ctex"
+uid="uid://di0ifu5vvkrya"
+path="res://.godot/imported/fire.png-cd2d746df126673560b0410e7cd35b29.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/TMP/eagle.png"
-dest_files=["res://.godot/imported/eagle.png-46de853dd61c1c896911cf3602405822.ctex"]
+source_file="res://assets/TMP/pngs/fire.png"
+dest_files=["res://.godot/imported/fire.png-cd2d746df126673560b0410e7cd35b29.ctex"]
 
 [params]
 
