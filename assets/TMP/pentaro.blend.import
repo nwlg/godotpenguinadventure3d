@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://bygpm2fh54s1y"
-path="res://.godot/imported/pentaro_animations.blend-a1e068c76dc0ff6c663299dce0f8e7d4.scn"
+uid="uid://cjvxkqpwhlgqa"
+path="res://.godot/imported/pentaro.blend-462cc6956ad6d28f0bcc6e95c6ae07fc.scn"
 
 [deps]
 
-source_file="res://assets/pentaro_animations.blend"
-dest_files=["res://.godot/imported/pentaro_animations.blend-a1e068c76dc0ff6c663299dce0f8e7d4.scn"]
+source_file="res://assets/TMP/pentaro.blend"
+dest_files=["res://.godot/imported/pentaro.blend-462cc6956ad6d28f0bcc6e95c6ae07fc.scn"]
 
 [params]
 

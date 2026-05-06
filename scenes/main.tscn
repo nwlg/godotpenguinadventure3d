@@ -4,7 +4,7 @@
 [ext_resource type="Script" uid="uid://7cgjcm017j74" path="res://scripts/camera_follow.gd" id="2_camscript"]
 [ext_resource type="Script" uid="uid://8psawg0evsls" path="res://scripts/ground_manager.gd" id="3_gndscript"]
 [ext_resource type="Script" uid="uid://cmopjv6x0n4c5" path="res://scripts/cloud_manager.gd" id="4_cloudscript"]
-[ext_resource type="PackedScene" uid="uid://bygpm2fh54s1y" path="res://assets/pentaro_animations.blend" id="4_model"]
+[ext_resource type="PackedScene" uid="uid://dupfjkdbjcbf5" path="res://assets/pentaro.blend" id="4_model"]
 [ext_resource type="Script" uid="uid://cmddlv74fnrhh" path="res://scripts/enemy_manager.gd" id="5_enemyscript"]
 [ext_resource type="Script" uid="uid://csbu7hjedomb2" path="res://scripts/trench_manager.gd" id="6_trenchscript"]
 [ext_resource type="Script" uid="uid://ct3sh4xc4xtne" path="res://scripts/mound_manager.gd" id="7_moundscript"]
@@ -59,8 +59,8 @@ script = ExtResource("1_pgscript")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.7, 0)
 shape = SubResource("CapsuleShape3D_1")
 
-[node name="PentaroModel" parent="Penguin" unique_id=1598975483 instance=ExtResource("4_model")]
-transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0.03976696, -1.3185477, 0.13447998)
+[node name="PentaroModel" parent="Penguin" unique_id=1597024767 instance=ExtResource("4_model")]
+transform = Transform3D(-1.5, 0, -2.2649371e-07, 0, 1.5, 0, 2.2649371e-07, 0, -1.5, 0.03976696, -1.3185477, 0.13447998)
 
 [node name="Camera3D" type="Camera3D" parent="." unique_id=1536034672]
 transform = Transform3D(-0.2923717, -0.3535148, 0.8885641, -0.9516343, 0.19927196, -0.23384394, -0.09439862, -0.91395736, -0.39467824, -0.2371847, 3.1043491, 13.763739)

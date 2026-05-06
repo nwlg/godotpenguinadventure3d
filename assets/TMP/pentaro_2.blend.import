@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://8ihfjiul4og2"
-path="res://.godot/imported/pentaro_2.blend-1236b7ce0abfb52f440b0f644a6ac407.scn"
+uid="uid://byhdmntrvl2rx"
+path="res://.godot/imported/pentaro_2.blend-7cbd8837c6f1819cfca24ead0b15311c.scn"
 
 [deps]
 
-source_file="res://assets/pentaro_2.blend"
-dest_files=["res://.godot/imported/pentaro_2.blend-1236b7ce0abfb52f440b0f644a6ac407.scn"]
+source_file="res://assets/TMP/pentaro_2.blend"
+dest_files=["res://.godot/imported/pentaro_2.blend-7cbd8837c6f1819cfca24ead0b15311c.scn"]
 
 [params]
 
@@ -40,8 +40,8 @@ materials/extract_path=""
 _subresources={}
 blender/nodes/visible=0
 blender/nodes/active_collection_only=false
-blender/nodes/punctual_lights=false
-blender/nodes/cameras=false
+blender/nodes/punctual_lights=true
+blender/nodes/cameras=true
 blender/nodes/custom_properties=true
 blender/nodes/modifiers=1
 blender/meshes/colors=false

@@ -60,7 +60,7 @@ const WALK_ANIMATION: StringName = &"walk"
 const JUMP_ANIMATION: StringName = &"jump"
 const WALK_MIN_SPEED_SCALE: float = 0.35
 const WALK_MAX_SPEED_SCALE: float = 2.2
-const JUMP_ANIMATION_SPEED_SCALE: float = 1.2
+const JUMP_ANIMATION_SPEED_SCALE: float = 4.0
 
 enum State { NORMAL, SINKING, TRAPPED }
 var _state: State = State.NORMAL
@@ -98,6 +98,8 @@ var _player_mesh_materials: Dictionary = {}
 
 var _model_animation_player: AnimationPlayer
 var _current_model_animation: StringName = &""
+var _walk_animation_name: StringName = &""
+var _jump_animation_name: StringName = &""
 
 const GRAVITY: float = -20.0
 
@@ -514,13 +516,15 @@ func _setup_model_animation() -> void:
 	if not _model_animation_player:
 		push_warning("Penguin: no se encontró AnimationPlayer en PentaroModel")
 		return
-	if _model_animation_player.has_animation(WALK_ANIMATION):
-		var walk := _model_animation_player.get_animation(WALK_ANIMATION)
+	_walk_animation_name = _find_model_animation([WALK_ANIMATION])
+	if _walk_animation_name != &"":
+		var walk := _model_animation_player.get_animation(_walk_animation_name)
 		walk.loop_mode = Animation.LOOP_LINEAR
 	else:
 		push_warning("Penguin: no se encontró la animación walk")
-	if _model_animation_player.has_animation(JUMP_ANIMATION):
-		var jump := _model_animation_player.get_animation(JUMP_ANIMATION)
+	_jump_animation_name = _find_model_animation([JUMP_ANIMATION])
+	if _jump_animation_name != &"":
+		var jump := _model_animation_player.get_animation(_jump_animation_name)
 		jump.loop_mode = Animation.LOOP_LINEAR
 	else:
 		push_warning("Penguin: no se encontró la animación jump")
@@ -534,12 +538,12 @@ func _update_model_animation() -> void:
 	if forward_speed > 0.05:
 		var speed_t := clampf(forward_speed / max_speed, 0.0, 1.0)
 		var speed_scale := lerpf(WALK_MIN_SPEED_SCALE, WALK_MAX_SPEED_SCALE, speed_t)
-		_play_model_animation(WALK_ANIMATION, speed_scale, 0.12)
+		_play_model_animation(_walk_animation_name, speed_scale, 0.12)
 	else:
 		_stop_model_animation()
 
 func _play_jump_animation() -> void:
-	_play_model_animation(JUMP_ANIMATION, JUMP_ANIMATION_SPEED_SCALE, 0.05)
+	_play_model_animation(_jump_animation_name, JUMP_ANIMATION_SPEED_SCALE, 0.05)
 
 func _play_model_animation(animation_name: StringName, speed_scale: float, blend: float) -> void:
 	if not _model_animation_player or not _model_animation_player.has_animation(animation_name):
@@ -550,6 +554,21 @@ func _play_model_animation(animation_name: StringName, speed_scale: float, blend
 	else:
 		_model_animation_player.play(animation_name, -1.0, speed_scale)
 	_current_model_animation = animation_name
+
+func _find_model_animation(candidates: Array[StringName]) -> StringName:
+	if not _model_animation_player:
+		return &""
+	for candidate in candidates:
+		if _model_animation_player.has_animation(candidate):
+			return candidate
+	var animation_names := _model_animation_player.get_animation_list()
+	for candidate in candidates:
+		var wanted := String(candidate).to_lower()
+		for animation_name in animation_names:
+			var normalized := String(animation_name).to_lower()
+			if normalized == wanted or normalized.ends_with("|" + wanted) or normalized.ends_with("/" + wanted):
+				return animation_name
+	return &""
 
 func _stop_model_animation() -> void:
 	if not _model_animation_player:
