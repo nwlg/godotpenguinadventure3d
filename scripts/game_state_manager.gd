@@ -17,14 +17,14 @@ const OPENING_SECONDS: float = 16.0
 const DEMO_SECONDS: float = 7.0
 const MAP_SECONDS: float = 9.0
 const STAGE_REST_SECONDS: float = 12.0
-const STAGE_DISTANCE: float = 300  #1200.0
+const STAGE_DISTANCE: float = 900.0
 const STAGE_END_CLEANUP_DISTANCE: float = 100.0
 const STAGE_END_GUARDIANS_DISTANCE: float = 120.0
 const STAGE_END_GUARDIANS_Y: float = 2.0
 const STAGE_END_GUARDIANS_SCALE: float = 11.0
 const VR_SCREEN_DISTANCE: float = 2.4
-const VR_SCREEN_SIZE: Vector2 = Vector2(3.2, 1.8)
 const VR_TEXT_PIXEL_SIZE: float = 0.008
+const VR_SCREEN_SIZE: Vector2 = Vector2(3.2, 1.8)
 const VR_TEXT_FONT_SIZE: int = 96
 const VR_BLACK_ROOM_RADIUS: float = 18.0
 
