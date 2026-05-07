@@ -17,11 +17,13 @@ var _grip_was_pressed: bool = false
 var _m_was_pressed: bool = false
 var target: Node3D
 var enemy_manager: Node3D
+var mound_manager: Node3D
 
 func _ready() -> void:
 	await get_tree().process_frame
 	target = get_tree().get_first_node_in_group("player")
 	enemy_manager = get_tree().get_first_node_in_group("enemy_manager")
+	mound_manager = get_tree().get_first_node_in_group("mound_manager")
 	_xr_right = get_tree().root.find_child("XRControllerRight", true, false) as XRController3D
 	_shot_scene = load("res://assets/double_shot.blend") as PackedScene
 	if not _shot_scene:
@@ -58,6 +60,11 @@ func _process(delta: float) -> void:
 			continue
 		if enemy_manager and enemy_manager.has_method("check_shot_hit"):
 			if enemy_manager.check_shot_hit(shot.global_position):
+				shot.queue_free()
+				_active_shots.remove_at(i)
+				continue
+		if mound_manager and mound_manager.has_method("check_shot_hit"):
+			if mound_manager.check_shot_hit(shot.global_position):
 				shot.queue_free()
 				_active_shots.remove_at(i)
 

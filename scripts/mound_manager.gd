@@ -44,9 +44,24 @@ const SQUID_MAX_SCREEN_TIME: float = 40.0
 const SQUID_EXIT_LEFT_X: float = -7.0
 const SQUID_EXIT_RIGHT_X: float = 7.0
 const SQUID_EXIT_SPEED_MULTIPLIER: float = 2.0 #1.4
+const SQUID_KILLED_EXIT_SPEED_X: float = 10.0
+const SQUID_KILLED_EXIT_SPEED_Y: float = 7.0
+const SQUID_KILLED_DESPAWN_Y: float = -3.0
 const SQUID_SCALE: float = 1.0
 const SQUID_MOVING_ANIMATION: StringName = &"moving"
 const SQUID_SHOOTING_ANIMATION: StringName = &"shooting"
+const SQUID_HIT_HALF_X: float = 1.5
+const SQUID_HIT_HALF_Y: float = 1.5
+const SQUID_HIT_HALF_Z: float = 1.5
+const INKDROP_PATH: String = "res://assets/inkdrop.blend"
+const INKDROP_SPEED: float = 5.4
+const INKDROP_SCALE: float = 1.0
+const INKDROP_ROTATION_DEGREES: Vector3 = Vector3(0.0, 90.0, 0.0)
+const INKDROP_SPAWN_OFFSET: Vector3 = Vector3(0.0, -0.75, 0.0)
+const INKDROP_TARGET_OFFSET: Vector3 = Vector3(0.0, 0.8, 0.0)
+const INKDROP_DESPAWN_Y: float = -3.0
+const INKDROP_MAX_LIFE: float = 4.0
+const INKDROP_HIT_RADIUS: float = 0.9
 
 const PROP_MOUND: int = 0
 const PROP_FISH_HOLE: int = 1
@@ -62,6 +77,7 @@ const SPAWN_SEQUENCE: Array[Dictionary] = [
 ]
 
 const CATCH_FISH_SFX_PATH: String = "res://sound/sfx/catch_fish.wav"
+const ENEMY_KILLED_SFX_PATH: String = "res://sound/sfx/enemy_killed.wav"
 
 var target
 var ground_manager
@@ -70,7 +86,9 @@ var mound_scene: PackedScene
 var fish_hole_scene: PackedScene
 var fish_scene: PackedScene
 var squid_scene: PackedScene
+var inkdrop_scene: PackedScene
 var _catch_fish_sfx: AudioStreamPlayer
+var _enemy_killed_sfx: AudioStreamPlayer
 
 # Primer mound: un tile después de la primera trench
 var _next_mound_dist: float = TRENCH_INTERVAL + TILE_LENGTH
@@ -81,6 +99,7 @@ var _base_x: Array[float] = []
 var _active_fish: Array[Dictionary] = []
 var _fish_holes_spawned: int = 0
 var _active_squids: Array[Dictionary] = []
+var _active_inkdrops: Array[Dictionary] = []
 
 func _ready() -> void:
 	add_to_group("mound_manager")
@@ -100,10 +119,17 @@ func _ready() -> void:
 	squid_scene = load(SQUID_PATH) as PackedScene
 	if not squid_scene:
 		push_warning("MoundManager: no se pudo cargar squid.blend")
+	inkdrop_scene = load(INKDROP_PATH) as PackedScene
+	if not inkdrop_scene:
+		push_warning("MoundManager: no se pudo cargar inkdrop.blend")
 	_catch_fish_sfx = AudioStreamPlayer.new()
 	_catch_fish_sfx.stream = load(CATCH_FISH_SFX_PATH) as AudioStream
 	_catch_fish_sfx.volume_db = 0.0
 	add_child(_catch_fish_sfx)
+	_enemy_killed_sfx = AudioStreamPlayer.new()
+	_enemy_killed_sfx.stream = load(ENEMY_KILLED_SFX_PATH) as AudioStream
+	_enemy_killed_sfx.volume_db = 0.0
+	add_child(_enemy_killed_sfx)
 
 func _process(delta: float) -> void:
 	if not target or not ground_manager:
@@ -130,6 +156,7 @@ func _process(delta: float) -> void:
 
 	_update_active_fish(delta, fwd)
 	_update_active_squids(delta)
+	_update_active_inkdrops(delta)
 
 func _spawn(prop: int, side: int) -> void:
 	if _is_side_blocked(side):
@@ -199,8 +226,16 @@ func _update_active_squids(delta: float) -> void:
 			continue
 
 		entry["life"] = float(entry["life"]) + delta
-		squid.position.z = target.position.z + SQUID_Z_OFFSET
+		if bool(entry.get("killed", false)):
+			squid.position.x += float(entry["killed_vx"]) * delta
+			squid.position.y += float(entry["killed_vy"]) * delta
+			squid.position.z = target.position.z + SQUID_Z_OFFSET
+			if squid.position.x <= SQUID_EXIT_LEFT_X or squid.position.x >= SQUID_EXIT_RIGHT_X or squid.position.y <= SQUID_KILLED_DESPAWN_Y:
+				squid.queue_free()
+				_active_squids.remove_at(i)
+			continue
 
+		squid.position.z = target.position.z + SQUID_Z_OFFSET
 		if bool(entry["leaving"]):
 			var exit_direction := float(entry["exit_direction"])
 			squid.position.x += SQUID_MOVE_SPEED * SQUID_EXIT_SPEED_MULTIPLIER * exit_direction * delta
@@ -227,6 +262,7 @@ func _update_active_squids(delta: float) -> void:
 			entry["shoot_time"] = float(entry["shoot_time"]) + delta
 			_play_squid_animation(entry["player"] as AnimationPlayer, SQUID_SHOOTING_ANIMATION)
 			if float(entry["shoot_time"]) >= SQUID_SHOOT_DURATION:
+				_spawn_inkdrop_from_squid(squid)
 				entry["state"] = "move"
 				entry["move_time"] = 0.0
 		else:
@@ -243,6 +279,78 @@ func _update_active_squids(delta: float) -> void:
 			if float(entry["move_time"]) >= SQUID_SHOOT_INTERVAL:
 				entry["state"] = "shoot"
 				entry["shoot_time"] = 0.0
+
+func check_shot_hit(shot_pos: Vector3) -> bool:
+	for i in range(_active_squids.size() - 1, -1, -1):
+		var entry: Dictionary = _active_squids[i]
+		if bool(entry.get("killed", false)):
+			continue
+		var squid := entry["node"] as Node3D
+		if not is_instance_valid(squid):
+			_active_squids.remove_at(i)
+			continue
+		var diff := squid.global_position - shot_pos
+		if absf(diff.x) < SQUID_HIT_HALF_X and absf(diff.y) < SQUID_HIT_HALF_Y and absf(diff.z) < SQUID_HIT_HALF_Z:
+			_launch_squid(entry)
+			return true
+	return false
+
+func _launch_squid(entry: Dictionary) -> void:
+	var squid := entry["node"] as Node3D
+	if not is_instance_valid(squid):
+		return
+	entry["killed"] = true
+	entry["leaving"] = false
+	entry["killed_vx"] = _farther_screen_edge_direction(squid.position.x) * SQUID_KILLED_EXIT_SPEED_X
+	entry["killed_vy"] = -SQUID_KILLED_EXIT_SPEED_Y
+	if _enemy_killed_sfx and _enemy_killed_sfx.stream:
+		_enemy_killed_sfx.play()
+
+func _spawn_inkdrop_from_squid(squid: Node3D) -> void:
+	if not inkdrop_scene or not target or not is_instance_valid(squid):
+		return
+	var inkdrop := inkdrop_scene.instantiate() as Node3D
+	_strip_helpers_from(inkdrop)
+	for child in inkdrop.find_children("*", "MeshInstance3D", true, false):
+		_enable_mesh_shadows(child as MeshInstance3D)
+	add_child(inkdrop)
+	inkdrop.global_position = squid.global_position + INKDROP_SPAWN_OFFSET
+	inkdrop.scale = Vector3.ONE * INKDROP_SCALE
+	inkdrop.rotation_degrees = INKDROP_ROTATION_DEGREES
+	var aim: Vector3 = target.global_position + INKDROP_TARGET_OFFSET
+	var dir: Vector3 = (aim - inkdrop.global_position).normalized()
+	if dir.length_squared() == 0.0:
+		dir = Vector3.DOWN
+	_active_inkdrops.append({
+		"node": inkdrop,
+		"velocity": dir * INKDROP_SPEED,
+		"life": 0.0,
+	})
+
+func _update_active_inkdrops(delta: float) -> void:
+	if not target:
+		return
+	for i in range(_active_inkdrops.size() - 1, -1, -1):
+		var entry: Dictionary = _active_inkdrops[i]
+		var inkdrop := entry["node"] as Node3D
+		if not is_instance_valid(inkdrop):
+			_active_inkdrops.remove_at(i)
+			continue
+		var velocity := entry["velocity"] as Vector3
+		entry["life"] = float(entry["life"]) + delta
+		inkdrop.global_position += velocity * delta
+		if inkdrop.global_position.distance_to(target.global_position + INKDROP_TARGET_OFFSET) <= INKDROP_HIT_RADIUS:
+			inkdrop.queue_free()
+			_active_inkdrops.remove_at(i)
+			continue
+		if inkdrop.global_position.y <= INKDROP_DESPAWN_Y or float(entry["life"]) >= INKDROP_MAX_LIFE:
+			inkdrop.queue_free()
+			_active_inkdrops.remove_at(i)
+
+func _farther_screen_edge_direction(x: float) -> float:
+	if is_zero_approx(x):
+		return 1.0 if randf() > 0.5 else -1.0
+	return -1.0 if x > 0.0 else 1.0
 
 func _strip_helpers_from(node: Node) -> void:
 	for child in node.find_children("*", "", true, false):

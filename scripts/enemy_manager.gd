@@ -14,6 +14,26 @@ const EAGLE_LOOP_RADIUS_X: float = 3.6
 const EAGLE_LOOP_RADIUS_Y: float = 2.05
 const EAGLE_LOOP_ANGULAR_SPEED: float = 1.25
 const EAGLE_LOOP_START_ANGLE: float = PI * 0.5
+const CLOUD_SPAWN_INTERVAL: float = 6.0 * 30.0
+const CLOUD_EDGE_X: float = 7.0
+const CLOUD_DESPAWN_X: float = 7.4
+const CLOUD_Y: float = 4.5
+const CLOUD_Z_OFFSET: float = -1.0
+const CLOUD_SPEED_X: float = 2.0
+const CLOUD_EXIT_SPEED_X: float = 2.0
+const CLOUD_KILLED_EXIT_SPEED_X: float = 10.0
+const CLOUD_KILLED_EXIT_SPEED_Y: float = 7.0
+const CLOUD_SHOOT_DELAY: float = 1.0
+const CLOUD_SCALE: float = 1.0
+const CLOUD_BREATHING_ANIMATION: StringName = &"breathing"
+const THUNDER_SPEED: float = 4.9
+const THUNDER_SCALE: float = 1.7
+const THUNDER_SPAWN_OFFSET: Vector3 = Vector3(0.0, -0.75, 0.0)
+const THUNDER_TARGET_OFFSET: Vector3 = Vector3(0.0, 0.8, 0.0)
+const THUNDER_DESPAWN_Y: float = -3.0
+const THUNDER_MAX_LIFE: float = 4.0
+const THUNDER_HIT_RADIUS: float = 0.9
+const AIR_KILLED_DESPAWN_Y: float = -3.0
 const BOUNCE_HEIGHT: float = 1.55
 const GROUND_DIP: float    = 0.35
 const BOUNCE_FREQ: float = 4.0
@@ -30,12 +50,17 @@ var target
 var ground_manager
 var blob_scene: PackedScene
 var eagle_scene: PackedScene
+var cloud_scene: PackedScene
+var thunder_scene: PackedScene
 var _enemy_killed_sfx: AudioStreamPlayer
 
 var _next_spawn_dist: float = SPAWN_INTERVAL
 var _next_eagle_spawn_dist: float = EAGLE_SPAWN_INTERVAL
+var _next_cloud_spawn_dist: float = CLOUD_SPAWN_INTERVAL
 var _active: Array[Node3D] = []
 var _active_eagles: Array[Node3D] = []
+var _active_clouds: Array[Dictionary] = []
+var _active_thunders: Array[Dictionary] = []
 var _time: float = 0.0
 
 func _ready() -> void:
@@ -49,6 +74,12 @@ func _ready() -> void:
 	eagle_scene = load("res://assets/eagle.blend") as PackedScene
 	if not eagle_scene:
 		push_warning("EnemyManager: no se pudo cargar eagle.blend")
+	cloud_scene = load("res://assets/enemy_cloud.blend") as PackedScene
+	if not cloud_scene:
+		push_warning("EnemyManager: no se pudo cargar enemy_cloud.blend")
+	thunder_scene = load("res://assets/enemy_cloud_thunder.blend") as PackedScene
+	if not thunder_scene:
+		push_warning("EnemyManager: no se pudo cargar enemy_cloud_thunder.blend")
 	_enemy_killed_sfx = AudioStreamPlayer.new()
 	_enemy_killed_sfx.stream = load(ENEMY_KILLED_SFX_PATH) as AudioStream
 	_enemy_killed_sfx.volume_db = 0.0
@@ -67,6 +98,9 @@ func _process(delta: float) -> void:
 	if eagle_scene and dist >= _next_eagle_spawn_dist:
 		_spawn_eagle()
 		_next_eagle_spawn_dist += EAGLE_SPAWN_INTERVAL
+	if cloud_scene and dist >= _next_cloud_spawn_dist:
+		_spawn_cloud()
+		_next_cloud_spawn_dist += CLOUD_SPAWN_INTERVAL
 
 	for i in range(_active.size() - 1, -1, -1):
 		var blob: Node3D = _active[i]
@@ -125,6 +159,9 @@ func _process(delta: float) -> void:
 			eagle.queue_free()
 			_active_eagles.remove_at(i)
 
+	_update_active_clouds(delta)
+	_update_active_thunders(delta)
+
 func check_shot_hit(shot_pos: Vector3) -> bool:
 	for i in range(_active.size() - 1, -1, -1):
 		var blob: Node3D = _active[i]
@@ -134,6 +171,16 @@ func check_shot_hit(shot_pos: Vector3) -> bool:
 		var diff := check_node.global_position - shot_pos
 		if absf(diff.x) < HIT_HALF_X and absf(diff.y) < HIT_HALF_Y and absf(diff.z) < HIT_HALF_Z:
 			_launch_blob(blob)
+			return true
+	for i in range(_active_clouds.size() - 1, -1, -1):
+		var entry: Dictionary = _active_clouds[i]
+		var cloud := entry["node"] as Node3D
+		if not is_instance_valid(cloud):
+			_active_clouds.remove_at(i)
+			continue
+		var diff := cloud.global_position - shot_pos
+		if absf(diff.x) < HIT_HALF_X and absf(diff.y) < HIT_HALF_Y and absf(diff.z) < HIT_HALF_Z:
+			_launch_cloud(entry)
 			return true
 	return false
 
@@ -194,6 +241,124 @@ func _spawn_eagle() -> void:
 	add_child(eagle)
 	_active_eagles.append(eagle)
 
+func _spawn_cloud() -> void:
+	if not target:
+		return
+	var cloud := cloud_scene.instantiate() as Node3D
+	_strip_import_helpers(cloud)
+	for child in cloud.find_children("*", "MeshInstance3D", true, false):
+		(child as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	var target_x: float = target.position.x
+	var spawn_x: float = CLOUD_EDGE_X if target_x < 0.0 else -CLOUD_EDGE_X
+	cloud.position = Vector3(spawn_x, CLOUD_Y, target.position.z + CLOUD_Z_OFFSET)
+	cloud.scale = Vector3.ONE * CLOUD_SCALE
+	add_child(cloud)
+	_play_looping_animation(cloud, CLOUD_BREATHING_ANIMATION)
+	_active_clouds.append({
+		"node": cloud,
+		"state": "move",
+		"target_x": target_x,
+		"dir_x": signf(target_x - spawn_x),
+		"wait": 0.0,
+		"fired": false,
+	})
+
+func _update_active_clouds(delta: float) -> void:
+	if not target:
+		return
+	for i in range(_active_clouds.size() - 1, -1, -1):
+		var entry: Dictionary = _active_clouds[i]
+		var cloud := entry["node"] as Node3D
+		if not is_instance_valid(cloud):
+			_active_clouds.remove_at(i)
+			continue
+		var state := str(entry["state"])
+		if state == "killed":
+			cloud.position.x += float(entry["killed_vx"]) * delta
+			cloud.position.y += float(entry["killed_vy"]) * delta
+			cloud.position.z = target.position.z + CLOUD_Z_OFFSET
+			if absf(cloud.position.x) >= CLOUD_DESPAWN_X or cloud.position.y <= AIR_KILLED_DESPAWN_Y:
+				cloud.queue_free()
+				_active_clouds.remove_at(i)
+			continue
+		cloud.position.y = CLOUD_Y
+		cloud.position.z = target.position.z + CLOUD_Z_OFFSET
+		if state == "move":
+			var target_x := float(entry["target_x"])
+			cloud.position.x = move_toward(cloud.position.x, target_x, CLOUD_SPEED_X * delta)
+			if absf(cloud.position.x - target_x) <= 0.01:
+				cloud.position.x = target_x
+				entry["state"] = "wait"
+				entry["wait"] = 0.0
+		elif state == "exit":
+			cloud.position.x += float(entry["dir_x"]) * CLOUD_EXIT_SPEED_X * delta
+			if absf(cloud.position.x) >= CLOUD_DESPAWN_X:
+				cloud.queue_free()
+				_active_clouds.remove_at(i)
+		else:
+			entry["wait"] = float(entry["wait"]) + delta
+			if not bool(entry["fired"]) and float(entry["wait"]) >= CLOUD_SHOOT_DELAY:
+				entry["fired"] = true
+				_spawn_thunder_from_cloud(cloud)
+				entry["state"] = "exit"
+
+func _spawn_thunder_from_cloud(cloud: Node3D) -> void:
+	if not thunder_scene or not target:
+		return
+	var thunder := thunder_scene.instantiate() as Node3D
+	_strip_import_helpers(thunder)
+	for child in thunder.find_children("*", "MeshInstance3D", true, false):
+		(child as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	add_child(thunder)
+	thunder.global_position = cloud.global_position + THUNDER_SPAWN_OFFSET
+	thunder.scale = Vector3.ONE * THUNDER_SCALE
+	var aim: Vector3 = target.global_position + THUNDER_TARGET_OFFSET
+	var dir: Vector3 = (aim - thunder.global_position).normalized()
+	if dir.length_squared() == 0.0:
+		dir = Vector3.DOWN
+	_active_thunders.append({
+		"node": thunder,
+		"velocity": dir * THUNDER_SPEED,
+		"life": 0.0,
+	})
+
+func _update_active_thunders(delta: float) -> void:
+	if not target:
+		return
+	for i in range(_active_thunders.size() - 1, -1, -1):
+		var entry: Dictionary = _active_thunders[i]
+		var thunder := entry["node"] as Node3D
+		if not is_instance_valid(thunder):
+			_active_thunders.remove_at(i)
+			continue
+		var velocity := entry["velocity"] as Vector3
+		entry["life"] = float(entry["life"]) + delta
+		thunder.global_position += velocity * delta
+		if thunder.global_position.distance_to(target.global_position + THUNDER_TARGET_OFFSET) <= THUNDER_HIT_RADIUS:
+			thunder.queue_free()
+			_active_thunders.remove_at(i)
+			continue
+		if thunder.global_position.y <= THUNDER_DESPAWN_Y or float(entry["life"]) >= THUNDER_MAX_LIFE:
+			thunder.queue_free()
+			_active_thunders.remove_at(i)
+
+func _launch_cloud(entry: Dictionary) -> void:
+	if str(entry.get("state", "")) == "killed":
+		return
+	var cloud := entry["node"] as Node3D
+	if not is_instance_valid(cloud):
+		return
+	entry["state"] = "killed"
+	entry["killed_vx"] = _farther_screen_edge_direction(cloud.position.x) * CLOUD_KILLED_EXIT_SPEED_X
+	entry["killed_vy"] = -CLOUD_KILLED_EXIT_SPEED_Y
+	if _enemy_killed_sfx and _enemy_killed_sfx.stream:
+		_enemy_killed_sfx.play()
+
+func _farther_screen_edge_direction(x: float) -> float:
+	if is_zero_approx(x):
+		return 1.0 if randf() > 0.5 else -1.0
+	return -1.0 if x > 0.0 else 1.0
+
 func _strip_import_helpers(node: Node) -> void:
 	for child in node.find_children("*", "", true, false):
 		if child is Camera3D or child is Light3D:
@@ -207,6 +372,27 @@ func _play_eagle_fly(eagle: Node3D) -> void:
 	if animation:
 		animation.loop_mode = Animation.LOOP_LINEAR
 	player.play(EAGLE_ANIMATION)
+
+func _play_looping_animation(node: Node3D, requested_name: StringName) -> void:
+	var player := node.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	if not player:
+		return
+	var animation_name := _find_animation_case_insensitive(player, requested_name)
+	if animation_name == &"":
+		return
+	var animation := player.get_animation(animation_name)
+	if animation:
+		animation.loop_mode = Animation.LOOP_LINEAR
+	player.play(animation_name)
+
+func _find_animation_case_insensitive(player: AnimationPlayer, requested_name: StringName) -> StringName:
+	if player.has_animation(requested_name):
+		return requested_name
+	var wanted := String(requested_name).to_lower()
+	for animation_name in player.get_animation_list():
+		if String(animation_name).to_lower() == wanted:
+			return animation_name
+	return &""
 
 func _apply_emissive_eyes(blob: Node3D, meshes: Array) -> void:
 	var eye_mat := StandardMaterial3D.new()

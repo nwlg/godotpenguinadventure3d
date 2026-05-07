@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "blender": {
+      "command": "/home/bitvision/.local/bin/uvx",
+      "args": ["blender-mcp"]
+    },
+    "godot": {
+      "command": "npm",
+      "args": ["exec", "gopeak"]
+    }
+  }
+}
