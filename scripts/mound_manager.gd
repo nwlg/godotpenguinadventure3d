@@ -12,6 +12,9 @@ const MOUND_X_LEFT: float  = 2.7   # X del mound lado izquierdo (se aplica negat
 const MOUND_SCALE_X: float = 1.0
 const MOUND_SCALE_Y: float = 1.0
 const MOUND_SCALE_Z: float = 1.0
+const OBSTACLE_TRIGGER_Z: float = 0.0
+const MOUND_HIT_HALF_X: float = 1.35
+const FISH_HOLE_HIT_HALF_X: float = 1.35
 const FISH_HOLE_X_RIGHT: float = 2.7
 const FISH_HOLE_X_LEFT: float = 2.7
 const FISH_HOLE_SCALE_X: float = 1.0
@@ -150,6 +153,7 @@ func _process(delta: float) -> void:
 		m.position.z += fwd * delta
 		m.position.x = _base_x[i] + ground_manager.road_x_at(maxf(-m.position.z, 0.0))
 		_update_fish_hole(m)
+		_check_obstacle_collision(m)
 		if m.position.z > DESPAWN_Z:
 			m.queue_free()
 			_active.remove_at(i)
@@ -184,6 +188,8 @@ func _spawn(prop: int, side: int) -> void:
 	m.set_meta("prop", prop)
 	m.set_meta("side", side)
 	m.set_meta("prev_z", m.position.z)
+	m.set_meta("collision_prev_z", m.position.z)
+	m.set_meta("collision_triggered", false)
 	m.set_meta("fish_fired", false)
 	add_child(m)
 	_active.append(m)
@@ -456,6 +462,22 @@ func _update_fish_hole(hole: Node3D) -> void:
 	if prev_z < FISH_TRIGGER_Z and hole.position.z >= FISH_TRIGGER_Z:
 		hole.set_meta("fish_fired", true)
 		_spawn_fish_from_hole(hole)
+
+func _check_obstacle_collision(obstacle: Node3D) -> void:
+	var prop := int(obstacle.get_meta("prop", PROP_MOUND))
+	if prop != PROP_MOUND and prop != PROP_FISH_HOLE:
+		return
+	if obstacle.get_meta("collision_triggered", false):
+		return
+	var prev_z: float = obstacle.get_meta("collision_prev_z", obstacle.position.z)
+	obstacle.set_meta("collision_prev_z", obstacle.position.z)
+	if prev_z < OBSTACLE_TRIGGER_Z and obstacle.position.z >= OBSTACLE_TRIGGER_Z:
+		var hit_half_x := MOUND_HIT_HALF_X if prop == PROP_MOUND else FISH_HOLE_HIT_HALF_X
+		if absf(target.position.x - obstacle.position.x) <= hit_half_x:
+			obstacle.set_meta("collision_triggered", true)
+			if target.has_method("enter_stumble"):
+				var side: int = int(obstacle.get_meta("side", SIDE_RIGHT))
+				target.enter_stumble(-float(side))
 
 func _spawn_fish_from_hole(hole: Node3D) -> void:
 	if not fish_scene or not target:

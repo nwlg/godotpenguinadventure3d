@@ -15,6 +15,7 @@ const TRENCH_SCALE_Z: float  = 2.0  # trench length
 # Detección de colisión
 # X: lógica por lado — si el pingüino está más allá del borde interior, cae
 const TRENCH_INNER_EDGE_X: float = 0.05  # borde interior de la trench desde el centro del road
+const TRENCH_STUMBLE_EDGE_WIDTH: float = 0.75
 # Z: distancia desde la cámara donde se comprueba el cruce (el centro visual de la trench)
 const TRENCH_TRIGGER_Z: float = 5.2    # tunear: cuando t.position.z cruza este valor se dispara
 
@@ -69,9 +70,11 @@ func _process(delta: float) -> void:
 			var side: int = t.get_meta("side")
 			var road_x: float = ground_manager.road_x_at(0.0)
 			var inner_edge: float = side * TRENCH_INNER_EDGE_X + road_x
-			var in_range: bool = (side > 0 and target.position.x >= inner_edge) \
-							  or (side < 0 and target.position.x <= inner_edge)
-			if in_range:
+			var signed_depth: float = (target.position.x - inner_edge) * float(side)
+			if signed_depth >= 0.0 and signed_depth <= TRENCH_STUMBLE_EDGE_WIDTH and target.has_method("enter_stumble"):
+				t.set_meta("triggered", true)
+				target.enter_stumble(-float(side))
+			elif signed_depth > TRENCH_STUMBLE_EDGE_WIDTH:
 				t.set_meta("triggered", true)
 				target.enter_trench()
 

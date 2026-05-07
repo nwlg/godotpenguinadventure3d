@@ -60,15 +60,32 @@ const MSX_COLORS: Array[Color] = [
 
 const WALK_ANIMATION: StringName = &"walk"
 const JUMP_ANIMATION: StringName = &"jump"
+const STUMBLE_LEFT_ANIMATION: StringName = &"stumble_left"
+const STUMBLE_RIGHT_ANIMATION: StringName = &"stumble_right"
 const WALK_MIN_SPEED_SCALE: float = 0.35
 const WALK_MAX_SPEED_SCALE: float = 2.2
 const JUMP_ANIMATION_SPEED_SCALE: float = 4.0
+const STUMBLE_TOTAL_SECONDS: float = 1.5
+const STUMBLE_ANIMATION_REPEATS: float = 3.0
+const STUMBLE_PUSH_TOTAL_X: float = 1.7
+const STUMBLE_FIRST_PUSH_WEIGHT: float = 0.8
+const STUMBLE_SECOND_PUSH_WEIGHT: float = 0.6
+const STUMBLE_THIRD_PUSH_WEIGHT: float = 0.4
+const STUMBLE_DEBUG_LOG: bool = false
+const STUMBLE_DEBUG_AFTER_FRAMES: int = 10
 const START_POSITION: Vector3 = Vector3(0.0, 0.72, 0.0)
-const FLOOR_Y: float = 0.7 #0.0
+const START_VISUAL_FLOOR_Y: float = 0.7
+const STUMBLE_RECOVERY_VISUAL_FLOOR_Y: float = 0.0
 
-enum State { NORMAL, SINKING, TRAPPED }
+enum State { NORMAL, SINKING, TRAPPED, STUMBLING }
 var _state: State = State.NORMAL
 var _sink_target_y: float = 0.0
+var _stumble_time: float = 0.0
+var _stumble_direction: float = 0.0
+var _stumble_start_x: float = 0.0
+var _stumble_target_x: float = 0.0
+var _stumble_y: float = 0.0
+var _stumble_debug_after_frames_left: int = 0
 
 var forward_speed: float = 0.0
 var ground_manager
@@ -104,6 +121,8 @@ var _model_animation_player: AnimationPlayer
 var _current_model_animation: StringName = &""
 var _walk_animation_name: StringName = &""
 var _jump_animation_name: StringName = &""
+var _stumble_left_animation_name: StringName = &""
+var _stumble_right_animation_name: StringName = &""
 var _model_base_y: float = NAN
 
 const GRAVITY: float = -20.0
@@ -115,7 +134,7 @@ func _ready() -> void:
 	ground_manager = get_tree().get_first_node_in_group("ground_manager")
 	enemy_manager = get_tree().get_first_node_in_group("enemy_manager")
 	rock_manager = get_tree().get_first_node_in_group("rock_manager")
-	_align_feet_to_floor()
+	_align_feet_to_floor(START_VISUAL_FLOOR_Y)
 	_xr_right = get_tree().root.find_child("XRControllerRight", true, false) as XRController3D
 	_setup_sfx()
 	_setup_music()
@@ -124,7 +143,7 @@ func _ready() -> void:
 	reset_for_stage_start()
 
 
-func _align_feet_to_floor() -> void:
+func _align_feet_to_floor(floor_y: float) -> void:
 	var model: Node3D = $PentaroModel
 	if not model:
 		return
@@ -138,11 +157,26 @@ func _align_feet_to_floor() -> void:
 		if not mi:
 			continue
 		var aabb := mi.get_aabb()
-		var local_min_y: float = to_local(mi.to_global(aabb.position)).y
-		min_y = minf(min_y, local_min_y)
+		for corner in _aabb_corners(aabb):
+			var local_min_y: float = to_local(mi.to_global(corner)).y
+			min_y = minf(min_y, local_min_y)
 	if min_y < INF:
-		var target_local_y := FLOOR_Y - position.y
+		var target_local_y := floor_y - position.y
 		model.position.y += target_local_y - min_y
+
+func _aabb_corners(aabb: AABB) -> Array[Vector3]:
+	var start := aabb.position
+	var end := aabb.position + aabb.size
+	return [
+		Vector3(start.x, start.y, start.z),
+		Vector3(end.x, start.y, start.z),
+		Vector3(start.x, end.y, start.z),
+		Vector3(end.x, end.y, start.z),
+		Vector3(start.x, start.y, end.z),
+		Vector3(end.x, start.y, end.z),
+		Vector3(start.x, end.y, end.z),
+		Vector3(end.x, end.y, end.z),
+	]
 
 func _strip_imported_scene_helpers() -> void:
 	var model: Node3D = $PentaroModel
@@ -224,9 +258,33 @@ func enter_trench() -> void:
 	_state = State.SINKING
 	_play_sfx(_drop_sfx)
 
+func enter_stumble(direction: float) -> void:
+	if _state != State.NORMAL:
+		return
+	if is_zero_approx(direction):
+		return
+	if _kingdom_cloud_active:
+		_deactivate_kingdom_cloud(false)
+	if _color_power_active:
+		_deactivate_color_power(false)
+	_state = State.STUMBLING
+	_stumble_time = 0.0
+	_stumble_direction = signf(direction)
+	_stumble_start_x = position.x
+	_stumble_target_x = clampf(position.x + _stumble_direction * STUMBLE_PUSH_TOTAL_X, -lane_limit, lane_limit)
+	_stumble_y = position.y
+	forward_speed = 0.0
+	velocity = Vector3.ZERO
+	_debug_log_stumble("start")
+	_play_stumble_animation(_stumble_direction)
+
 func reset_for_stage_start() -> void:
 	_state = State.NORMAL
 	_sink_target_y = 0.0
+	_stumble_time = 0.0
+	_stumble_direction = 0.0
+	_stumble_y = START_POSITION.y
+	_stumble_debug_after_frames_left = 0
 	forward_speed = 0.0
 	velocity = Vector3.ZERO
 	position = START_POSITION
@@ -238,11 +296,15 @@ func reset_for_stage_start() -> void:
 	if _color_power_active:
 		_deactivate_color_power(false)
 	_reset_model_pose()
-	_align_feet_to_floor()
+	_align_feet_to_floor(START_VISUAL_FLOOR_Y)
 
 func stop_for_stage_rest() -> void:
 	_state = State.NORMAL
 	_sink_target_y = 0.0
+	_stumble_time = 0.0
+	_stumble_direction = 0.0
+	_stumble_y = position.y
+	_stumble_debug_after_frames_left = 0
 	forward_speed = 0.0
 	velocity = Vector3.ZERO
 	if _kingdom_cloud_active:
@@ -250,7 +312,7 @@ func stop_for_stage_rest() -> void:
 	if _color_power_active:
 		_deactivate_color_power(false)
 	_reset_model_pose()
-	_align_feet_to_floor()
+	_align_feet_to_floor(START_VISUAL_FLOOR_Y)
 
 func _setup_sfx() -> void:
 	_jump_sfx = AudioStreamPlayer.new()
@@ -273,6 +335,7 @@ func _play_sfx(player: AudioStreamPlayer) -> void:
 
 func _physics_process(delta: float) -> void:
 	_update_color_power(delta)
+	_debug_log_after_stumble()
 
 	if _xr_right:
 		var quit_pressed := _xr_right.is_button_pressed("primary_click")
@@ -295,6 +358,10 @@ func _physics_process(delta: float) -> void:
 			_state = State.NORMAL
 			_play_sfx(_jump_sfx)
 			_play_jump_animation()
+		return
+
+	if _state == State.STUMBLING:
+		_update_stumble(delta)
 		return
 
 	if _kingdom_cloud_active:
@@ -567,6 +634,18 @@ func _setup_model_animation() -> void:
 		jump.loop_mode = Animation.LOOP_LINEAR
 	else:
 		push_warning("Penguin: no se encontró la animación jump")
+	_stumble_left_animation_name = _find_model_animation([STUMBLE_LEFT_ANIMATION])
+	if _stumble_left_animation_name != &"":
+		var stumble_left := _model_animation_player.get_animation(_stumble_left_animation_name)
+		stumble_left.loop_mode = Animation.LOOP_LINEAR
+	else:
+		push_warning("Penguin: no se encontró la animación stumble_left")
+	_stumble_right_animation_name = _find_model_animation([STUMBLE_RIGHT_ANIMATION])
+	if _stumble_right_animation_name != &"":
+		var stumble_right := _model_animation_player.get_animation(_stumble_right_animation_name)
+		stumble_right.loop_mode = Animation.LOOP_LINEAR
+	else:
+		push_warning("Penguin: no se encontró la animación stumble_right")
 	_reset_model_pose()
 
 func _update_model_animation() -> void:
@@ -584,6 +663,95 @@ func _update_model_animation() -> void:
 
 func _play_jump_animation() -> void:
 	_play_model_animation(_jump_animation_name, JUMP_ANIMATION_SPEED_SCALE, 0.05)
+
+func _play_stumble_animation(direction: float) -> void:
+	var animation_name := _stumble_right_animation_name if direction > 0.0 else _stumble_left_animation_name
+	var animation := _model_animation_player.get_animation(animation_name) if _model_animation_player and _model_animation_player.has_animation(animation_name) else null
+	var speed_scale := STUMBLE_ANIMATION_REPEATS
+	if animation and animation.length > 0.0:
+		speed_scale = animation.length * STUMBLE_ANIMATION_REPEATS / STUMBLE_TOTAL_SECONDS
+	_play_model_animation(animation_name, speed_scale, 0.04)
+
+func _update_stumble(delta: float) -> void:
+	_stumble_time = minf(_stumble_time + delta, STUMBLE_TOTAL_SECONDS)
+	var t := _stumble_time / STUMBLE_TOTAL_SECONDS
+	var stumble_x := lerpf(_stumble_start_x, _stumble_target_x, _stumble_progress(t))
+	position.x = stumble_x
+	velocity = Vector3(0.0, -0.1, 0.0)
+	move_and_slide()
+	position.x = stumble_x
+	_play_stumble_animation(_stumble_direction)
+	if _stumble_time >= STUMBLE_TOTAL_SECONDS:
+		position.x = _stumble_target_x
+		forward_speed = TRENCH_ESCAPE_FORWARD_SPEED
+		_debug_log_stumble("finish_before_normal")
+		_state = State.NORMAL
+		_stumble_time = 0.0
+		_stumble_direction = 0.0
+		_reset_model_pose()
+		_align_feet_to_floor(STUMBLE_RECOVERY_VISUAL_FLOOR_Y)
+		_debug_log_stumble("finish_after_reset")
+		_stumble_debug_after_frames_left = STUMBLE_DEBUG_AFTER_FRAMES
+
+func _stumble_progress(t: float) -> float:
+	var clamped_t := clampf(t, 0.0, 1.0)
+	var third := 1.0 / 3.0
+	var total_weight := STUMBLE_FIRST_PUSH_WEIGHT + STUMBLE_SECOND_PUSH_WEIGHT + STUMBLE_THIRD_PUSH_WEIGHT
+	if total_weight <= 0.0:
+		return clamped_t
+	var first_weight := STUMBLE_FIRST_PUSH_WEIGHT / total_weight
+	var second_weight := STUMBLE_SECOND_PUSH_WEIGHT / total_weight
+	var third_weight := STUMBLE_THIRD_PUSH_WEIGHT / total_weight
+	if clamped_t < third:
+		return first_weight * smoothstep(0.0, third, clamped_t)
+	if clamped_t < third * 2.0:
+		return first_weight + second_weight * smoothstep(third, third * 2.0, clamped_t)
+	return first_weight + second_weight + third_weight * smoothstep(third * 2.0, 1.0, clamped_t)
+
+func _debug_log_after_stumble() -> void:
+	if not STUMBLE_DEBUG_LOG or _stumble_debug_after_frames_left <= 0:
+		return
+	_debug_log_stumble("after_%02d" % (STUMBLE_DEBUG_AFTER_FRAMES - _stumble_debug_after_frames_left + 1))
+	_stumble_debug_after_frames_left -= 1
+
+func _debug_log_stumble(label: String) -> void:
+	if not STUMBLE_DEBUG_LOG:
+		return
+	var model := $PentaroModel as Node3D
+	var animation_name := String(_current_model_animation)
+	var animation_position := -1.0
+	if _model_animation_player:
+		animation_name = String(_model_animation_player.current_animation)
+		animation_position = _model_animation_player.current_animation_position
+	print(
+		"STUMBLE_DEBUG ",
+		label,
+		" state=", State.keys()[_state],
+		" pos=", position,
+		" vel=", velocity,
+		" on_floor=", is_on_floor(),
+		" model_y=", model.position.y,
+		" visual_min_y=", _visual_min_y(),
+		" start_visual_floor_y=", START_VISUAL_FLOOR_Y,
+		" stumble_recovery_visual_floor_y=", STUMBLE_RECOVERY_VISUAL_FLOOR_Y,
+		" anim=", animation_name,
+		" anim_pos=", animation_position,
+		" forward_speed=", forward_speed
+	)
+
+func _visual_min_y() -> float:
+	var model: Node3D = $PentaroModel
+	if not model:
+		return INF
+	var min_y := INF
+	for child in model.find_children("*", "MeshInstance3D", true, false):
+		var mi := child as MeshInstance3D
+		if not mi:
+			continue
+		var aabb := mi.get_aabb()
+		for corner in _aabb_corners(aabb):
+			min_y = minf(min_y, to_local(mi.to_global(corner)).y + position.y)
+	return min_y
 
 func _play_model_animation(animation_name: StringName, speed_scale: float, blend: float) -> void:
 	if not _model_animation_player or not _model_animation_player.has_animation(animation_name):
