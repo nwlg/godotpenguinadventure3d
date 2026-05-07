@@ -26,7 +26,7 @@ func _ready() -> void:
 		Engine.max_fps = 90
 		if fallback_camera:
 			fallback_camera.current = false
-		if xr_origin:
+		if xr_origin: 
 			xr_origin.current = true
 		print("XR_BOOT: OpenXR initialized, viewport XR enabled, scale=%.2f" % XR_VIEWPORT_SCALE)
 	else:

@@ -6,8 +6,6 @@ const SPEED_PER_SQUARE_KMH: float = 6.5
 const TIME_START: int = 250
 const TIME_TICK_SEC: float = 0.5
 const DIST_START: float = 1200.0
-const DIST_PER_TILE: float = 8.0
-const TILE_LENGTH: float = 30.0
 const HUD_FONT_SIZE: int = 20
 const SQUARE_W: int = 14
 const SQUARE_H: int = 22
@@ -25,14 +23,17 @@ var _dist_left: float = DIST_START
 var _fish_count: int = 0
 var _time_acc: float = 0.0
 var target: Node3D
+var game_state_manager
 
 var _time_label: Label
 var _dist_label: Label
+var _stage_label: Label
 var _fish_label: Label
 var _speed_squares: Array[ColorRect] = []
 var _vr_hud: Node3D
 var _vr_time_label: Label3D
 var _vr_dist_label: Label3D
+var _vr_stage_label: Label3D
 var _vr_fish_label: Label3D
 var _vr_speed_squares: Array[MeshInstance3D] = []
 var _vr_speed_materials: Array[StandardMaterial3D] = []
@@ -41,6 +42,7 @@ func _ready() -> void:
 	add_to_group("hud_manager")
 	await get_tree().process_frame
 	target = get_tree().get_first_node_in_group("player")
+	game_state_manager = get_tree().get_first_node_in_group("game_state_manager")
 	var mm := get_tree().get_first_node_in_group("mound_manager")
 	if mm and mm.has_signal("fish_caught"):
 		mm.fish_caught.connect(_on_fish_caught)
@@ -80,6 +82,9 @@ func _build_hud() -> void:
 
 	_dist_label = _label("DIST%04d" % int(DIST_START))
 	row.add_child(_dist_label)
+
+	_stage_label = _label("STAGE%02d" % 0)
+	row.add_child(_stage_label)
 
 	_fish_label = _label("🐟%03d" % 0)
 	row.add_child(_fish_label)
@@ -132,13 +137,16 @@ func _build_vr_hud() -> void:
 	_vr_dist_label = _vr_label("DIST %04d" % int(DIST_START), Vector3(-0.20, 0.005, 0.01))
 	_vr_hud.add_child(_vr_dist_label)
 
-	_vr_fish_label = _vr_label("FISH %03d" % 0, Vector3(0.20, 0.005, 0.01))
+	_vr_stage_label = _vr_label("STAGE %02d" % 0, Vector3(0.20, 0.005, 0.01))
+	_vr_hud.add_child(_vr_stage_label)
+
+	_vr_fish_label = _vr_label("FISH %03d" % 0, Vector3(0.43, 0.005, 0.01))
 	_vr_hud.add_child(_vr_fish_label)
 
-	var sp_label := _vr_label("SP", Vector3(0.52, 0.005, 0.01))
+	var sp_label := _vr_label("SP", Vector3(0.66, 0.005, 0.01))
 	_vr_hud.add_child(sp_label)
 
-	var start_x := 0.62
+	var start_x := 0.76
 	for i in range(SPEED_SQUARES):
 		var sq := MeshInstance3D.new()
 		var mesh := QuadMesh.new()
@@ -187,14 +195,19 @@ func _process(delta: float) -> void:
 		_time_left = maxi(_time_left - 1, 0)
 
 	var fwd: float = target.forward_speed
-	_dist_left = maxf(_dist_left - (fwd / TILE_LENGTH) * DIST_PER_TILE * delta, 0.0)
+	if game_state_manager and "stage_distance" in game_state_manager:
+		_dist_left = maxf(float(game_state_manager.stage_distance), 0.0)
+	else:
+		_dist_left = maxf(_dist_left - fwd * delta, 0.0)
 
 	_time_label.text = "TIME %03d" % _time_left
 	_dist_label.text = "DIST %04d" % int(_dist_left)
+	_stage_label.text = "STAGE %02d" % _current_stage()
 	_fish_label.text = "🐟%03d" % _fish_count
 	if _vr_time_label:
 		_vr_time_label.text = "TIME %03d" % _time_left
 		_vr_dist_label.text = "DIST %04d" % int(_dist_left)
+		_vr_stage_label.text = "STAGE %02d" % _current_stage()
 		_vr_fish_label.text = "FISH %03d" % _fish_count
 
 	var filled: int = clampi(int(fwd * 3.6 / SPEED_PER_SQUARE_KMH), 0, SPEED_SQUARES)
@@ -202,6 +215,31 @@ func _process(delta: float) -> void:
 		_speed_squares[i].color = _sq_color(i, i < filled)
 		if i < _vr_speed_materials.size():
 			_vr_speed_materials[i].albedo_color = _sq_color(i, i < filled)
+
+func reset_stage_counters() -> void:
+	_time_left = TIME_START
+	_dist_left = DIST_START
+	_time_acc = 0.0
+	_update_counter_labels()
+
+func _update_counter_labels() -> void:
+	if _time_label:
+		_time_label.text = "TIME %03d" % _time_left
+	if _dist_label:
+		_dist_label.text = "DIST %04d" % int(_dist_left)
+	if _stage_label:
+		_stage_label.text = "STAGE %02d" % _current_stage()
+	if _vr_time_label:
+		_vr_time_label.text = "TIME %03d" % _time_left
+	if _vr_dist_label:
+		_vr_dist_label.text = "DIST %04d" % int(_dist_left)
+	if _vr_stage_label:
+		_vr_stage_label.text = "STAGE %02d" % _current_stage()
+
+func _current_stage() -> int:
+	if game_state_manager and "stage" in game_state_manager:
+		return int(game_state_manager.stage)
+	return 0
 
 func _on_fish_caught() -> void:
 	_fish_count = mini(_fish_count + 1, 999)

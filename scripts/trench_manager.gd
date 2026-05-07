@@ -25,6 +25,7 @@ var trench_scene: PackedScene
 var _next_spawn_dist: float = SPAWN_INTERVAL
 var _next_side: int = 1       # +1 derecha, -1 izquierda
 var _active: Array[Node3D] = []
+var _stage_end_active: bool = false
 
 func is_side_occupied(side: int, z: float, z_margin: float) -> bool:
 	for t in _active:
@@ -47,7 +48,7 @@ func _process(delta: float) -> void:
 	var fwd: float = target.forward_speed
 	var dist: float = ground_manager.total_distance
 
-	if dist >= _next_spawn_dist:
+	if not _stage_end_active and dist >= _next_spawn_dist:
 		_spawn_trench(_next_side)
 		_next_side = -_next_side
 		_next_spawn_dist += SPAWN_INTERVAL
@@ -88,6 +89,23 @@ func _spawn_trench(side: int) -> void:
 	t.set_meta("side", side)
 	add_child(t)
 	_active.append(t)
+
+func reset_stage() -> void:
+	_stage_end_active = false
+	_next_spawn_dist = SPAWN_INTERVAL
+	_next_side = 1
+	_clear_active()
+
+func set_stage_end_active(active: bool) -> void:
+	_stage_end_active = active
+	if active:
+		_clear_active()
+
+func _clear_active() -> void:
+	for trench in _active:
+		if is_instance_valid(trench):
+			trench.queue_free()
+	_active.clear()
 
 func _disable_trench_shadows(trench: Node3D) -> void:
 	for child in trench.find_children("*", "GeometryInstance3D", true, false):

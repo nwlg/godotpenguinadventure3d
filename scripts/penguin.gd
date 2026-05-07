@@ -16,7 +16,9 @@ signal kingdom_cloud_boosted
 
 const SINK_DEPTH: float = 0.7
 const SINK_SPEED: float = 6.0
-const ESCAPE_SPEED_RATIO: float = 0.25
+const ONE_HUD_SPEED_SQUARE_KMH: float = 6.5
+const KMH_PER_WORLD_SPEED: float = 3.6
+const TRENCH_ESCAPE_FORWARD_SPEED: float = ONE_HUD_SPEED_SQUARE_KMH / KMH_PER_WORLD_SPEED
 const JUMP_SFX_PATH: String = "res://sound/sfx/jump.wav"
 const DROP_SFX_PATH: String = "res://sound/sfx/drop.wav"
 const SUPERPOWER_MUSIC_PATH: String = "res://sound/music/08 - SUPER POWER.mp3"
@@ -213,6 +215,33 @@ func enter_trench() -> void:
 	_state = State.SINKING
 	_play_sfx(_drop_sfx)
 
+func reset_for_stage_start() -> void:
+	_state = State.NORMAL
+	_sink_target_y = 0.0
+	forward_speed = 0.0
+	velocity = Vector3.ZERO
+	position = Vector3(0.0, 0.75, 0.0)
+	_align_feet_to_floor()
+	_jump_buttons_were_pressed.clear()
+	_jump_button_was_pressed = false
+	_vr_jump_was_pressed = false
+	if _kingdom_cloud_active:
+		_deactivate_kingdom_cloud(false)
+	if _color_power_active:
+		_deactivate_color_power(false)
+	_stop_model_animation()
+
+func stop_for_stage_rest() -> void:
+	_state = State.NORMAL
+	_sink_target_y = 0.0
+	forward_speed = 0.0
+	velocity = Vector3.ZERO
+	if _kingdom_cloud_active:
+		_deactivate_kingdom_cloud(false)
+	if _color_power_active:
+		_deactivate_color_power(false)
+	_stop_model_animation()
+
 func _setup_sfx() -> void:
 	_jump_sfx = AudioStreamPlayer.new()
 	_jump_sfx.stream = load(JUMP_SFX_PATH) as AudioStream
@@ -251,7 +280,7 @@ func _physics_process(delta: float) -> void:
 	if _state == State.TRAPPED:
 		_play_jump_animation()
 		if _jump_just_pressed():
-			forward_speed = max_speed * ESCAPE_SPEED_RATIO
+			forward_speed = TRENCH_ESCAPE_FORWARD_SPEED
 			velocity.y = jump_force
 			_state = State.NORMAL
 			_play_sfx(_jump_sfx)

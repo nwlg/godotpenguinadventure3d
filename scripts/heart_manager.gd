@@ -30,6 +30,7 @@ var _next_spawn_dist: float = SPAWN_INTERVAL
 var _time: float = 0.0
 var _color_index: int = 0
 var _was_on_floor: bool = true
+var _stage_end_active: bool = false
 
 # Cada entrada: { node, dir_x, phase }
 var _active: Array = []
@@ -71,7 +72,7 @@ func _process(delta: float) -> void:
 	var _fwd: float = target.forward_speed
 	var dist: float = ground_manager.total_distance
 
-	if dist >= _next_spawn_dist:
+	if not _stage_end_active and dist >= _next_spawn_dist:
 		_spawn_heart()
 		_next_spawn_dist += SPAWN_INTERVAL
 
@@ -126,6 +127,23 @@ func _spawn_heart() -> void:
 	_apply_color(h)
 	add_child(h)
 	_active.append({ "node": h, "dir_x": dir_x, "phase": randf() * TAU, "mx": mesh_offset_x })
+
+func reset_stage() -> void:
+	_stage_end_active = false
+	_next_spawn_dist = SPAWN_INTERVAL
+	_clear_active()
+
+func set_stage_end_active(active: bool) -> void:
+	_stage_end_active = active
+	if active:
+		_clear_active()
+
+func _clear_active() -> void:
+	for entry in _active:
+		var heart := entry["node"] as Node3D
+		if is_instance_valid(heart):
+			heart.queue_free()
+	_active.clear()
 
 func _apply_color(h: Node3D) -> void:
 	var mat: StandardMaterial3D = _mats[_color_index]

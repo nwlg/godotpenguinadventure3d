@@ -34,6 +34,7 @@ var _base_x: Array[float] = []
 var _missing_break_animation_warned: bool = false
 var _broken_material: StandardMaterial3D
 var _destroy_sfx: AudioStreamPlayer
+var _stage_end_active: bool = false
 
 func _ready() -> void:
 	add_to_group("rock_manager")
@@ -57,7 +58,7 @@ func _process(delta: float) -> void:
 	var fwd: float = target.forward_speed
 	var dist: float = ground_manager.total_distance
 
-	if dist >= _next_spawn_dist:
+	if not _stage_end_active and dist >= _next_spawn_dist:
 		for side in SPAWN_SEQUENCE[_cycle]:
 			_spawn_rock(int(side))
 		_cycle = (_cycle + 1) % SPAWN_SEQUENCE.size()
@@ -109,6 +110,24 @@ func _spawn_rock(side: int) -> void:
 	add_child(rock)
 	_active.append(rock)
 	_base_x.append(base_x)
+
+func reset_stage() -> void:
+	_stage_end_active = false
+	_next_spawn_dist = SPAWN_INTERVAL * 0.5
+	_cycle = 0
+	_clear_active()
+
+func set_stage_end_active(active: bool) -> void:
+	_stage_end_active = active
+	if active:
+		_clear_active()
+
+func _clear_active() -> void:
+	for rock in _active:
+		if is_instance_valid(rock):
+			rock.queue_free()
+	_active.clear()
+	_base_x.clear()
 
 func _is_side_blocked(side: int) -> bool:
 	if trench_manager and trench_manager.has_method("is_side_occupied"):

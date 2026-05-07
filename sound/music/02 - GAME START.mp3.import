@@ -1,0 +1,19 @@
+[remap]
+
+importer="mp3"
+type="AudioStreamMP3"
+uid="uid://d0ginbjvkymki"
+path="res://.godot/imported/02 - GAME START.mp3-da88bee4a3a8178cf2de7b93dda72086.mp3str"
+
+[deps]
+
+source_file="res://sound/music/02 - GAME START.mp3"
+dest_files=["res://.godot/imported/02 - GAME START.mp3-da88bee4a3a8178cf2de7b93dda72086.mp3str"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

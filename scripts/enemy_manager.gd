@@ -62,6 +62,7 @@ var _active_eagles: Array[Node3D] = []
 var _active_clouds: Array[Dictionary] = []
 var _active_thunders: Array[Dictionary] = []
 var _time: float = 0.0
+var _stage_end_active: bool = false
 
 func _ready() -> void:
 	add_to_group("enemy_manager")
@@ -92,13 +93,13 @@ func _process(delta: float) -> void:
 	var fwd: float = target.forward_speed
 	var dist: float = ground_manager.total_distance
 
-	if blob_scene and dist >= _next_spawn_dist:
+	if not _stage_end_active and blob_scene and dist >= _next_spawn_dist:
 		_spawn_blob()
 		_next_spawn_dist += SPAWN_INTERVAL
-	if eagle_scene and dist >= _next_eagle_spawn_dist:
+	if not _stage_end_active and eagle_scene and dist >= _next_eagle_spawn_dist:
 		_spawn_eagle()
 		_next_eagle_spawn_dist += EAGLE_SPAWN_INTERVAL
-	if cloud_scene and dist >= _next_cloud_spawn_dist:
+	if not _stage_end_active and cloud_scene and dist >= _next_cloud_spawn_dist:
 		_spawn_cloud()
 		_next_cloud_spawn_dist += CLOUD_SPAWN_INTERVAL
 
@@ -196,6 +197,45 @@ func check_player_power_hit(player_pos: Vector3) -> bool:
 			_launch_blob(blob)
 			hit = true
 	return hit
+
+func reset_stage() -> void:
+	_stage_end_active = false
+	_next_spawn_dist = SPAWN_INTERVAL
+	_next_eagle_spawn_dist = EAGLE_SPAWN_INTERVAL
+	_next_cloud_spawn_dist = CLOUD_SPAWN_INTERVAL
+	_clear_nodes(_active)
+	_clear_nodes(_active_eagles)
+	_clear_dict_nodes(_active_clouds)
+	_clear_dict_nodes(_active_thunders)
+
+func set_stage_end_active(active: bool) -> void:
+	if _stage_end_active == active:
+		return
+	_stage_end_active = active
+	if not active:
+		return
+	_clear_nodes(_active)
+	_clear_nodes(_active_eagles)
+	_clear_dict_nodes(_active_thunders)
+	for entry in _active_clouds:
+		var cloud := entry["node"] as Node3D
+		if not is_instance_valid(cloud):
+			continue
+		entry["state"] = "exit"
+		entry["dir_x"] = _farther_screen_edge_direction(cloud.position.x)
+
+func _clear_nodes(nodes: Array) -> void:
+	for node in nodes:
+		if is_instance_valid(node):
+			node.queue_free()
+	nodes.clear()
+
+func _clear_dict_nodes(entries: Array[Dictionary]) -> void:
+	for entry in entries:
+		var node := entry["node"] as Node3D
+		if is_instance_valid(node):
+			node.queue_free()
+	entries.clear()
 
 func _launch_blob(blob: Node3D) -> void:
 	blob.set_meta("launched", true)

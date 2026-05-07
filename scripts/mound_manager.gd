@@ -100,6 +100,7 @@ var _active_fish: Array[Dictionary] = []
 var _fish_holes_spawned: int = 0
 var _active_squids: Array[Dictionary] = []
 var _active_inkdrops: Array[Dictionary] = []
+var _stage_end_active: bool = false
 
 func _ready() -> void:
 	add_to_group("mound_manager")
@@ -137,7 +138,7 @@ func _process(delta: float) -> void:
 	var fwd: float = target.forward_speed
 	var dist: float = ground_manager.total_distance
 
-	if dist >= _next_mound_dist:
+	if not _stage_end_active and dist >= _next_mound_dist:
 		var step: Dictionary = SPAWN_SEQUENCE[_cycle]
 		for side in step["sides"]:
 			_spawn(int(step["prop"]), int(side))
@@ -276,9 +277,51 @@ func _update_active_squids(delta: float) -> void:
 				entry["move_direction"] = -1.0
 			entry["move_time"] = float(entry["move_time"]) + delta
 			_play_squid_animation(entry["player"] as AnimationPlayer, SQUID_MOVING_ANIMATION)
-			if float(entry["move_time"]) >= SQUID_SHOOT_INTERVAL:
+			if not _stage_end_active and float(entry["move_time"]) >= SQUID_SHOOT_INTERVAL:
 				entry["state"] = "shoot"
 				entry["shoot_time"] = 0.0
+
+func reset_stage() -> void:
+	_stage_end_active = false
+	_next_mound_dist = TRENCH_INTERVAL + TILE_LENGTH
+	_cycle = 0
+	_fish_holes_spawned = 0
+	_clear_nodes(_active)
+	_base_x.clear()
+	_clear_dict_nodes(_active_fish)
+	_clear_dict_nodes(_active_squids)
+	_clear_dict_nodes(_active_inkdrops)
+
+func set_stage_end_active(active: bool) -> void:
+	if _stage_end_active == active:
+		return
+	_stage_end_active = active
+	if not active:
+		return
+	_clear_nodes(_active)
+	_base_x.clear()
+	_clear_dict_nodes(_active_fish)
+	_clear_dict_nodes(_active_inkdrops)
+	for entry in _active_squids:
+		var squid := entry["node"] as Node3D
+		if not is_instance_valid(squid):
+			continue
+		entry["killed"] = false
+		entry["leaving"] = true
+		entry["exit_direction"] = _farther_screen_edge_direction(squid.position.x)
+
+func _clear_nodes(nodes: Array) -> void:
+	for node in nodes:
+		if is_instance_valid(node):
+			node.queue_free()
+	nodes.clear()
+
+func _clear_dict_nodes(entries: Array[Dictionary]) -> void:
+	for entry in entries:
+		var node := entry["node"] as Node3D
+		if is_instance_valid(node):
+			node.queue_free()
+	entries.clear()
 
 func check_shot_hit(shot_pos: Vector3) -> bool:
 	for i in range(_active_squids.size() - 1, -1, -1):
