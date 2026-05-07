@@ -63,6 +63,8 @@ const JUMP_ANIMATION: StringName = &"jump"
 const WALK_MIN_SPEED_SCALE: float = 0.35
 const WALK_MAX_SPEED_SCALE: float = 2.2
 const JUMP_ANIMATION_SPEED_SCALE: float = 4.0
+const START_POSITION: Vector3 = Vector3(0.0, 0.72, 0.0)
+const FLOOR_Y: float = 0.7 #0.0
 
 enum State { NORMAL, SINKING, TRAPPED }
 var _state: State = State.NORMAL
@@ -102,6 +104,7 @@ var _model_animation_player: AnimationPlayer
 var _current_model_animation: StringName = &""
 var _walk_animation_name: StringName = &""
 var _jump_animation_name: StringName = &""
+var _model_base_y: float = NAN
 
 const GRAVITY: float = -20.0
 
@@ -118,12 +121,17 @@ func _ready() -> void:
 	_setup_music()
 	_setup_kingdom_cloud()
 	_setup_model_animation()
+	reset_for_stage_start()
 
 
 func _align_feet_to_floor() -> void:
 	var model: Node3D = $PentaroModel
 	if not model:
 		return
+	if is_nan(_model_base_y):
+		_model_base_y = model.position.y
+	else:
+		model.position.y = _model_base_y
 	var min_y := INF
 	for child in model.find_children("*", "MeshInstance3D", true, false):
 		var mi := child as MeshInstance3D
@@ -133,7 +141,8 @@ func _align_feet_to_floor() -> void:
 		var local_min_y: float = to_local(mi.to_global(aabb.position)).y
 		min_y = minf(min_y, local_min_y)
 	if min_y < INF:
-		model.position.y -= min_y
+		var target_local_y := FLOOR_Y - position.y
+		model.position.y += target_local_y - min_y
 
 func _strip_imported_scene_helpers() -> void:
 	var model: Node3D = $PentaroModel
@@ -220,8 +229,7 @@ func reset_for_stage_start() -> void:
 	_sink_target_y = 0.0
 	forward_speed = 0.0
 	velocity = Vector3.ZERO
-	position = Vector3(0.0, 0.75, 0.0)
-	_align_feet_to_floor()
+	position = START_POSITION
 	_jump_buttons_were_pressed.clear()
 	_jump_button_was_pressed = false
 	_vr_jump_was_pressed = false
@@ -229,7 +237,8 @@ func reset_for_stage_start() -> void:
 		_deactivate_kingdom_cloud(false)
 	if _color_power_active:
 		_deactivate_color_power(false)
-	_stop_model_animation()
+	_reset_model_pose()
+	_align_feet_to_floor()
 
 func stop_for_stage_rest() -> void:
 	_state = State.NORMAL
@@ -240,7 +249,8 @@ func stop_for_stage_rest() -> void:
 		_deactivate_kingdom_cloud(false)
 	if _color_power_active:
 		_deactivate_color_power(false)
-	_stop_model_animation()
+	_reset_model_pose()
+	_align_feet_to_floor()
 
 func _setup_sfx() -> void:
 	_jump_sfx = AudioStreamPlayer.new()
@@ -557,6 +567,7 @@ func _setup_model_animation() -> void:
 		jump.loop_mode = Animation.LOOP_LINEAR
 	else:
 		push_warning("Penguin: no se encontró la animación jump")
+	_reset_model_pose()
 
 func _update_model_animation() -> void:
 	if not _model_animation_player:
@@ -606,6 +617,20 @@ func _stop_model_animation() -> void:
 		_model_animation_player.stop()
 	if _current_model_animation != &"" and _model_animation_player.has_animation(_current_model_animation):
 		_model_animation_player.seek(0.0, true)
+	_current_model_animation = &""
+
+func _reset_model_pose() -> void:
+	if not _model_animation_player:
+		return
+	var neutral_animation := _walk_animation_name
+	if neutral_animation == &"":
+		neutral_animation = _jump_animation_name
+	if neutral_animation != &"" and _model_animation_player.has_animation(neutral_animation):
+		_model_animation_player.play(neutral_animation)
+		_model_animation_player.seek(0.0, true)
+		_model_animation_player.stop(true)
+	else:
+		_model_animation_player.stop(false)
 	_current_model_animation = &""
 
 func _jump_just_pressed() -> bool:

@@ -11,12 +11,18 @@ const SQUARE_W: int = 14
 const SQUARE_H: int = 22
 const SQUARE_SEP: int = 2
 const HUD_HEIGHT: int = 36
-const VR_HUD_DISTANCE: float = 1.35
+const VR_HUD_DISTANCE: float = 1.8
 const VR_HUD_Y: float = -0.42
 const VR_LABEL_PIXEL_SIZE: float = 0.00115
 const VR_LABEL_FONT_SIZE: int = 36+20+20
 const VR_SPEED_SQUARE_SIZE: Vector2 = Vector2(0.035, 0.06)
 const VR_SPEED_SQUARE_SEP: float = 0.012
+const VR_TIME_X: float = -1.25
+const VR_DIST_X: float = -0.62
+const VR_STAGE_X: float = 0.00
+const VR_FISH_X: float = 0.58
+const VR_SPEED_LABEL_X: float = 1.08
+const VR_SPEED_START_X: float = 1.23
 
 var _time_left: int = TIME_START
 var _dist_left: float = DIST_START
@@ -131,22 +137,22 @@ func _build_vr_hud() -> void:
 	_vr_hud.position = Vector3(0.0, VR_HUD_Y, -VR_HUD_DISTANCE)
 	xr_origin.add_child(_vr_hud)
 
-	_vr_time_label = _vr_label("TIME %03d" % TIME_START, Vector3(-0.60, 0.005, 0.01))
+	_vr_time_label = _vr_label("TIME %03d" % TIME_START, Vector3(VR_TIME_X, 0.005, 0.01))
 	_vr_hud.add_child(_vr_time_label)
 
-	_vr_dist_label = _vr_label("DIST %04d" % int(DIST_START), Vector3(-0.20, 0.005, 0.01))
+	_vr_dist_label = _vr_label("DIST %04d" % int(DIST_START), Vector3(VR_DIST_X, 0.005, 0.01))
 	_vr_hud.add_child(_vr_dist_label)
 
-	_vr_stage_label = _vr_label("STAGE %02d" % 0, Vector3(0.20, 0.005, 0.01))
+	_vr_stage_label = _vr_label("STAGE %02d" % 0, Vector3(VR_STAGE_X, 0.005, 0.01))
 	_vr_hud.add_child(_vr_stage_label)
 
-	_vr_fish_label = _vr_label("FISH %03d" % 0, Vector3(0.43, 0.005, 0.01))
+	_vr_fish_label = _vr_label("FISH %03d" % 0, Vector3(VR_FISH_X, 0.005, 0.01))
 	_vr_hud.add_child(_vr_fish_label)
 
-	var sp_label := _vr_label("SP", Vector3(0.66, 0.005, 0.01))
+	var sp_label := _vr_label("SP", Vector3(VR_SPEED_LABEL_X, 0.005, 0.01))
 	_vr_hud.add_child(sp_label)
 
-	var start_x := 0.76
+	var start_x := VR_SPEED_START_X
 	for i in range(SPEED_SQUARES):
 		var sq := MeshInstance3D.new()
 		var mesh := QuadMesh.new()
@@ -189,10 +195,11 @@ func _process(delta: float) -> void:
 	if not target:
 		return
 
-	_time_acc += delta
-	while _time_acc >= TIME_TICK_SEC:
-		_time_acc -= TIME_TICK_SEC
-		_time_left = maxi(_time_left - 1, 0)
+	if not game_state_manager or game_state_manager.is_stage_timer_running():
+		_time_acc += delta
+		while _time_acc >= TIME_TICK_SEC:
+			_time_acc -= TIME_TICK_SEC
+			_time_left = maxi(_time_left - 1, 0)
 
 	var fwd: float = target.forward_speed
 	if game_state_manager and "stage_distance" in game_state_manager:

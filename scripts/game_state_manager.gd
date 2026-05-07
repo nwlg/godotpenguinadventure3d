@@ -19,9 +19,14 @@ const MAP_SECONDS: float = 9.0
 const STAGE_REST_SECONDS: float = 12.0
 const STAGE_DISTANCE: float = 300  #1200.0
 const STAGE_END_CLEANUP_DISTANCE: float = 100.0
-const STAGE_END_GUARDIANS_DISTANCE: float = 99.0
+const STAGE_END_GUARDIANS_DISTANCE: float = 120.0
 const STAGE_END_GUARDIANS_Y: float = 2.0
 const STAGE_END_GUARDIANS_SCALE: float = 11.0
+const VR_SCREEN_DISTANCE: float = 2.4
+const VR_SCREEN_SIZE: Vector2 = Vector2(3.2, 1.8)
+const VR_TEXT_PIXEL_SIZE: float = 0.008
+const VR_TEXT_FONT_SIZE: int = 96
+const VR_BLACK_ROOM_RADIUS: float = 18.0
 
 var stage: int = 0
 var main_state: MainState = MainState.LOGO
@@ -46,6 +51,11 @@ var _vr_jump_was_pressed: bool = false
 var _overlay_layer: CanvasLayer
 var _screen_image: TextureRect
 var _center_label: Label
+var _vr_screen_root: Node3D
+var _vr_screen_mesh: MeshInstance3D
+var _vr_screen_material: StandardMaterial3D
+var _vr_center_label: Label3D
+var _vr_black_room: MeshInstance3D
 
 func _ready() -> void:
 	add_to_group("game_state_manager")
@@ -59,6 +69,7 @@ func _ready() -> void:
 		push_warning("GameStateManager: could not load stage_end_guardians.blend")
 	_xr_right = get_tree().root.find_child("XRControllerRight", true, false) as XRController3D
 	_build_overlay()
+	_build_vr_overlay()
 	_cache_gameplay_nodes()
 	_enter_logo()
 
@@ -85,6 +96,7 @@ func _enter_logo() -> void:
 	play_substate = PlaySubstate.NONE
 	_state_time = 0.0
 	_set_gameplay_enabled(false)
+	_set_gameplay_visible(false)
 	_stop_music()
 	_show_image(LOGO_TEXTURE_PATH)
 
@@ -93,6 +105,7 @@ func _enter_opening() -> void:
 	play_substate = PlaySubstate.NONE
 	_state_time = 0.0
 	_set_gameplay_enabled(false)
+	_set_gameplay_visible(false)
 	_play_music(OPENING_MUSIC_PATH, true)
 	_show_image(OPENING_TEXTURE_PATH)
 
@@ -101,6 +114,7 @@ func _enter_demo() -> void:
 	play_substate = PlaySubstate.NONE
 	_state_time = 0.0
 	_set_gameplay_enabled(false)
+	_set_gameplay_visible(false)
 	_stop_music()
 	_show_text("DEMO")
 
@@ -119,6 +133,7 @@ func _enter_game_map() -> void:
 	if _hud_manager and _hud_manager.has_method("reset_stage_counters"):
 		_hud_manager.reset_stage_counters()
 	_set_gameplay_enabled(false)
+	_set_gameplay_visible(false)
 	_play_music(MAP_MUSIC_PATH, false)
 	_show_image(MAP_TEXTURE_PATH)
 
@@ -130,7 +145,9 @@ func _enter_gameplay() -> void:
 	_gameplay_start_distance = _current_total_distance()
 	_set_stage_end_hazards(false)
 	_hide_overlay()
+	_recenter_xr_view()
 	_play_music(GAMEPLAY_MUSIC_PATH, true)
+	_set_gameplay_visible(true)
 	_set_gameplay_enabled(true)
 
 func _update_game(delta: float) -> void:
@@ -160,6 +177,7 @@ func _enter_stage_rest() -> void:
 	stage_distance = 0.0
 	if _target and _target.has_method("stop_for_stage_rest"):
 		_target.stop_for_stage_rest()
+	_set_gameplay_visible(true)
 	_set_gameplay_enabled(false)
 	_play_music(STAGE_REST_MUSIC_PATH, false)
 	_hide_overlay()
@@ -216,6 +234,11 @@ func _set_gameplay_enabled(enabled: bool) -> void:
 	if _target and "forward_speed" in _target and not enabled:
 		_target.forward_speed = 0.0
 
+func _set_gameplay_visible(visible: bool) -> void:
+	for node in _gameplay_nodes:
+		if node is Node3D:
+			(node as Node3D).visible = visible
+
 func _build_overlay() -> void:
 	_overlay_layer = CanvasLayer.new()
 	_overlay_layer.layer = 100
@@ -234,12 +257,63 @@ func _build_overlay() -> void:
 	_center_label.add_theme_font_size_override("font_size", 72)
 	_overlay_layer.add_child(_center_label)
 
+func _build_vr_overlay() -> void:
+	var xr_origin := get_tree().root.find_child("XROrigin3D", true, false) as XROrigin3D
+	if not xr_origin:
+		return
+
+	_vr_black_room = MeshInstance3D.new()
+	_vr_black_room.name = "VRBlackRoom"
+	var sphere := SphereMesh.new()
+	sphere.radius = VR_BLACK_ROOM_RADIUS
+	sphere.height = VR_BLACK_ROOM_RADIUS * 2.0
+	_vr_black_room.mesh = sphere
+	var black_mat := StandardMaterial3D.new()
+	black_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	black_mat.albedo_color = Color.BLACK
+	black_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	black_mat.render_priority = -1
+	_vr_black_room.material_override = black_mat
+	_vr_black_room.visible = false
+	xr_origin.add_child(_vr_black_room)
+
+	_vr_screen_root = Node3D.new()
+	_vr_screen_root.name = "VRStateScreen"
+	_vr_screen_root.position = Vector3(0.0, 1.0, -VR_SCREEN_DISTANCE)
+	_vr_screen_root.visible = false
+	xr_origin.add_child(_vr_screen_root)
+
+	_vr_screen_mesh = MeshInstance3D.new()
+	_vr_screen_mesh.name = "Image"
+	var quad := QuadMesh.new()
+	quad.size = VR_SCREEN_SIZE
+	_vr_screen_mesh.mesh = quad
+	_vr_screen_material = StandardMaterial3D.new()
+	_vr_screen_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_vr_screen_material.no_depth_test = true
+	_vr_screen_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_vr_screen_material.render_priority = 1
+	_vr_screen_mesh.material_override = _vr_screen_material
+	_vr_screen_root.add_child(_vr_screen_mesh)
+
+	_vr_center_label = Label3D.new()
+	_vr_center_label.name = "Text"
+	_vr_center_label.position = Vector3(0.0, 0.0, 0.02)
+	_vr_center_label.font_size = VR_TEXT_FONT_SIZE
+	_vr_center_label.pixel_size = VR_TEXT_PIXEL_SIZE
+	_vr_center_label.modulate = Color.WHITE
+	_vr_center_label.no_depth_test = true
+	_vr_center_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_vr_center_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_vr_screen_root.add_child(_vr_center_label)
+
 func _show_image(path: String) -> void:
 	_overlay_layer.visible = true
 	_screen_image.visible = true
 	_screen_image.texture = load(path) as Texture2D
 	_center_label.visible = false
 	_center_label.text = ""
+	_show_vr_image(_screen_image.texture)
 
 func _show_text(text: String) -> void:
 	_overlay_layer.visible = true
@@ -247,10 +321,45 @@ func _show_text(text: String) -> void:
 	_screen_image.texture = null
 	_center_label.visible = true
 	_center_label.text = text
+	_show_vr_text(text)
 
 func _hide_overlay() -> void:
 	_overlay_layer.visible = false
 	_center_label.text = ""
+	if _vr_screen_root:
+		_vr_screen_root.visible = false
+	if _vr_black_room:
+		_vr_black_room.visible = false
+
+func _recenter_xr_view() -> void:
+	if get_viewport().use_xr:
+		XRServer.center_on_hmd(XRServer.RESET_BUT_KEEP_TILT, true)
+
+func is_stage_timer_running() -> bool:
+	return main_state == MainState.GAME and play_substate == PlaySubstate.GAMEPLAY
+
+func _show_vr_image(texture: Texture2D) -> void:
+	if not _vr_screen_root or not _vr_screen_material:
+		return
+	_recenter_xr_view()
+	_vr_screen_root.visible = true
+	if _vr_black_room:
+		_vr_black_room.visible = true
+	_vr_screen_mesh.visible = true
+	_vr_screen_material.albedo_texture = texture
+	_vr_center_label.visible = false
+	_vr_center_label.text = ""
+
+func _show_vr_text(text: String) -> void:
+	if not _vr_screen_root:
+		return
+	_recenter_xr_view()
+	_vr_screen_root.visible = true
+	if _vr_black_room:
+		_vr_black_room.visible = true
+	_vr_screen_mesh.visible = false
+	_vr_center_label.visible = true
+	_vr_center_label.text = text
 
 func _spawn_stage_end_guardians() -> void:
 	if not _stage_end_guardians_scene or not _ground_manager:
@@ -258,6 +367,8 @@ func _spawn_stage_end_guardians() -> void:
 	_stage_end_guardians_spawned = true
 	_stage_end_guardians = _stage_end_guardians_scene.instantiate() as Node3D
 	_strip_import_helpers(_stage_end_guardians)
+	for child in _stage_end_guardians.find_children("*", "MeshInstance3D", true, false):
+		(child as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_stage_end_guardians.scale = Vector3.ONE * STAGE_END_GUARDIANS_SCALE
 	_stage_end_guardians.position = Vector3(
 		_ground_manager.road_x_at(STAGE_END_GUARDIANS_DISTANCE),
