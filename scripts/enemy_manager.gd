@@ -26,13 +26,16 @@ const CLOUD_KILLED_EXIT_SPEED_Y: float = 7.0
 const CLOUD_SHOOT_DELAY: float = 1.0
 const CLOUD_SCALE: float = 1.0
 const CLOUD_BREATHING_ANIMATION: StringName = &"breathing"
-const THUNDER_SPEED: float = 4.9
+const THUNDER_SPEED: float = 5.4
 const THUNDER_SCALE: float = 1.7
 const THUNDER_SPAWN_OFFSET: Vector3 = Vector3(0.0, -0.75, 0.0)
 const THUNDER_TARGET_OFFSET: Vector3 = Vector3(0.0, 0.8, 0.0)
 const THUNDER_DESPAWN_Y: float = -3.0
 const THUNDER_MAX_LIFE: float = 4.0
 const THUNDER_HIT_RADIUS: float = 0.9
+const PROJECTILE_KILLED_EXIT_SPEED_X: float = 10.0
+const PROJECTILE_KILLED_EXIT_SPEED_Y: float = 10.0
+const PROJECTILE_KILLED_DESPAWN_X: float = 8.0
 const AIR_KILLED_DESPAWN_Y: float = -3.0
 const BOUNCE_HEIGHT: float = 1.55
 const GROUND_DIP: float    = 0.35
@@ -195,6 +198,17 @@ func check_player_power_hit(player_pos: Vector3) -> bool:
 		var diff := check_node.global_position - player_pos
 		if absf(diff.x) < HIT_HALF_X and absf(diff.y) < HIT_HALF_Y and absf(diff.z) < HIT_HALF_Z:
 			_launch_blob(blob)
+			hit = true
+	for i in range(_active_thunders.size() - 1, -1, -1):
+		var entry: Dictionary = _active_thunders[i]
+		var thunder := entry["node"] as Node3D
+		if not is_instance_valid(thunder):
+			_active_thunders.remove_at(i)
+			continue
+		if bool(entry.get("killed", false)):
+			continue
+		if thunder.global_position.distance_to(player_pos) <= THUNDER_HIT_RADIUS:
+			_launch_thunder(entry)
 			hit = true
 	return hit
 
@@ -371,10 +385,23 @@ func _update_active_thunders(delta: float) -> void:
 		if not is_instance_valid(thunder):
 			_active_thunders.remove_at(i)
 			continue
+		if bool(entry.get("killed", false)):
+			var vy: float = float(entry["killed_vy"]) + LAUNCH_GRAVITY * delta
+			entry["killed_vy"] = vy
+			thunder.global_position.x += float(entry["killed_vx"]) * delta
+			thunder.global_position.y += vy * delta
+			thunder.global_position.z += target.forward_speed * delta
+			if absf(thunder.global_position.x) >= PROJECTILE_KILLED_DESPAWN_X or thunder.global_position.y <= AIR_KILLED_DESPAWN_Y:
+				thunder.queue_free()
+				_active_thunders.remove_at(i)
+			continue
 		var velocity := entry["velocity"] as Vector3
 		entry["life"] = float(entry["life"]) + delta
 		thunder.global_position += velocity * delta
 		if thunder.global_position.distance_to(target.global_position + THUNDER_TARGET_OFFSET) <= THUNDER_HIT_RADIUS:
+			if _target_has_color_power():
+				_launch_thunder(entry)
+				continue
 			thunder.queue_free()
 			_active_thunders.remove_at(i)
 			continue
@@ -393,6 +420,23 @@ func _launch_cloud(entry: Dictionary) -> void:
 	entry["killed_vy"] = -CLOUD_KILLED_EXIT_SPEED_Y
 	if _enemy_killed_sfx and _enemy_killed_sfx.stream:
 		_enemy_killed_sfx.play()
+
+func _launch_thunder(entry: Dictionary) -> void:
+	if bool(entry.get("killed", false)):
+		return
+	var thunder := entry["node"] as Node3D
+	if not is_instance_valid(thunder):
+		return
+	entry["killed"] = true
+	entry["killed_vx"] = _farther_screen_edge_direction(thunder.global_position.x) * PROJECTILE_KILLED_EXIT_SPEED_X
+	entry["killed_vy"] = PROJECTILE_KILLED_EXIT_SPEED_Y
+	if _enemy_killed_sfx and _enemy_killed_sfx.stream:
+		_enemy_killed_sfx.play()
+
+func _target_has_color_power() -> bool:
+	if not target or not target.has_method("has_active_color_power"):
+		return false
+	return target.has_active_color_power()
 
 func _farther_screen_edge_direction(x: float) -> float:
 	if is_zero_approx(x):

@@ -50,6 +50,7 @@ const SQUID_EXIT_SPEED_MULTIPLIER: float = 2.0 #1.4
 const SQUID_KILLED_EXIT_SPEED_X: float = 10.0
 const SQUID_KILLED_EXIT_SPEED_Y: float = 7.0
 const SQUID_KILLED_DESPAWN_Y: float = -3.0
+const LAUNCH_GRAVITY: float = -20.0
 const SQUID_SCALE: float = 1.0
 const SQUID_MOVING_ANIMATION: StringName = &"moving"
 const SQUID_SHOOTING_ANIMATION: StringName = &"shooting"
@@ -65,6 +66,9 @@ const INKDROP_TARGET_OFFSET: Vector3 = Vector3(0.0, 0.8, 0.0)
 const INKDROP_DESPAWN_Y: float = -3.0
 const INKDROP_MAX_LIFE: float = 4.0
 const INKDROP_HIT_RADIUS: float = 0.9
+const PROJECTILE_KILLED_EXIT_SPEED_X: float = 10.0
+const PROJECTILE_KILLED_EXIT_SPEED_Y: float = 10.0
+const PROJECTILE_KILLED_DESPAWN_X: float = 8.0
 
 const PROP_MOUND: int = 0
 const PROP_FISH_HOLE: int = 1
@@ -344,6 +348,33 @@ func check_shot_hit(shot_pos: Vector3) -> bool:
 			return true
 	return false
 
+func check_player_power_hit(player_pos: Vector3) -> bool:
+	var hit := false
+	for i in range(_active_squids.size() - 1, -1, -1):
+		var entry: Dictionary = _active_squids[i]
+		if bool(entry.get("killed", false)):
+			continue
+		var squid := entry["node"] as Node3D
+		if not is_instance_valid(squid):
+			_active_squids.remove_at(i)
+			continue
+		var diff := squid.global_position - player_pos
+		if absf(diff.x) < SQUID_HIT_HALF_X and absf(diff.y) < SQUID_HIT_HALF_Y and absf(diff.z) < SQUID_HIT_HALF_Z:
+			_launch_squid(entry)
+			hit = true
+	for i in range(_active_inkdrops.size() - 1, -1, -1):
+		var entry: Dictionary = _active_inkdrops[i]
+		var inkdrop := entry["node"] as Node3D
+		if not is_instance_valid(inkdrop):
+			_active_inkdrops.remove_at(i)
+			continue
+		if bool(entry.get("killed", false)):
+			continue
+		if inkdrop.global_position.distance_to(player_pos) <= INKDROP_HIT_RADIUS:
+			_launch_inkdrop(entry)
+			hit = true
+	return hit
+
 func _launch_squid(entry: Dictionary) -> void:
 	var squid := entry["node"] as Node3D
 	if not is_instance_valid(squid):
@@ -385,16 +416,46 @@ func _update_active_inkdrops(delta: float) -> void:
 		if not is_instance_valid(inkdrop):
 			_active_inkdrops.remove_at(i)
 			continue
+		if bool(entry.get("killed", false)):
+			var vy: float = float(entry["killed_vy"]) + LAUNCH_GRAVITY * delta
+			entry["killed_vy"] = vy
+			inkdrop.global_position.x += float(entry["killed_vx"]) * delta
+			inkdrop.global_position.y += vy * delta
+			inkdrop.global_position.z += target.forward_speed * delta
+			if absf(inkdrop.global_position.x) >= PROJECTILE_KILLED_DESPAWN_X or inkdrop.global_position.y <= INKDROP_DESPAWN_Y:
+				inkdrop.queue_free()
+				_active_inkdrops.remove_at(i)
+			continue
 		var velocity := entry["velocity"] as Vector3
 		entry["life"] = float(entry["life"]) + delta
 		inkdrop.global_position += velocity * delta
 		if inkdrop.global_position.distance_to(target.global_position + INKDROP_TARGET_OFFSET) <= INKDROP_HIT_RADIUS:
+			if _target_has_color_power():
+				_launch_inkdrop(entry)
+				continue
 			inkdrop.queue_free()
 			_active_inkdrops.remove_at(i)
 			continue
 		if inkdrop.global_position.y <= INKDROP_DESPAWN_Y or float(entry["life"]) >= INKDROP_MAX_LIFE:
 			inkdrop.queue_free()
 			_active_inkdrops.remove_at(i)
+
+func _launch_inkdrop(entry: Dictionary) -> void:
+	if bool(entry.get("killed", false)):
+		return
+	var inkdrop := entry["node"] as Node3D
+	if not is_instance_valid(inkdrop):
+		return
+	entry["killed"] = true
+	entry["killed_vx"] = _farther_screen_edge_direction(inkdrop.global_position.x) * PROJECTILE_KILLED_EXIT_SPEED_X
+	entry["killed_vy"] = PROJECTILE_KILLED_EXIT_SPEED_Y
+	if _enemy_killed_sfx and _enemy_killed_sfx.stream:
+		_enemy_killed_sfx.play()
+
+func _target_has_color_power() -> bool:
+	if not target or not target.has_method("has_active_color_power"):
+		return false
+	return target.has_active_color_power()
 
 func _farther_screen_edge_direction(x: float) -> float:
 	if is_zero_approx(x):

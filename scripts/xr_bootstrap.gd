@@ -15,7 +15,7 @@ func _ready() -> void:
 		if xr_origin:
 			xr_origin.current = false
 		print("XR_BOOT: desktop fallback camera enabled")
-		return
+		return 
 	var xr_interface := XRServer.find_interface("OpenXR")
 	if xr_interface and xr_interface.initialize():
 		var openxr := xr_interface as OpenXRInterface

@@ -17,6 +17,7 @@ const OPENING_SECONDS: float = 16.0
 const DEMO_SECONDS: float = 7.0
 const MAP_SECONDS: float = 9.0
 const STAGE_REST_SECONDS: float = 12.0
+const HUD_DISTANCE_PER_WORLD_DISTANCE: float = 0.5
 const STAGE_DISTANCE: float = 900.0
 const STAGE_END_CLEANUP_DISTANCE: float = 100.0
 const STAGE_END_GUARDIANS_DISTANCE: float = 120.0
@@ -207,8 +208,14 @@ func _set_stage_end_hazards(active: bool) -> void:
 
 func _current_total_distance() -> float:
 	if _ground_manager and "total_distance" in _ground_manager:
-		return float(_ground_manager.total_distance)
+		return _world_to_hud_distance(float(_ground_manager.total_distance))
 	return 0.0
+
+func _world_to_hud_distance(world_distance: float) -> float:
+	return world_distance * HUD_DISTANCE_PER_WORLD_DISTANCE
+
+func _hud_to_world_distance(hud_distance: float) -> float:
+	return hud_distance / HUD_DISTANCE_PER_WORLD_DISTANCE
 
 func _cache_gameplay_nodes() -> void:
 	var node_names: Array[StringName] = [
@@ -370,10 +377,11 @@ func _spawn_stage_end_guardians() -> void:
 	for child in _stage_end_guardians.find_children("*", "MeshInstance3D", true, false):
 		(child as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_stage_end_guardians.scale = Vector3.ONE * STAGE_END_GUARDIANS_SCALE
+	var guardian_world_distance := _hud_to_world_distance(STAGE_END_GUARDIANS_DISTANCE)
 	_stage_end_guardians.position = Vector3(
-		_ground_manager.road_x_at(STAGE_END_GUARDIANS_DISTANCE),
+		_ground_manager.road_x_at(guardian_world_distance),
 		STAGE_END_GUARDIANS_Y,
-		-STAGE_END_GUARDIANS_DISTANCE - 3.0
+		-guardian_world_distance - 3.0
 	)
 	get_parent().add_child(_stage_end_guardians)
 

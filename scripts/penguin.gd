@@ -21,6 +21,7 @@ const KMH_PER_WORLD_SPEED: float = 3.6
 const TRENCH_ESCAPE_FORWARD_SPEED: float = ONE_HUD_SPEED_SQUARE_KMH / KMH_PER_WORLD_SPEED
 const JUMP_SFX_PATH: String = "res://sound/sfx/jump.wav"
 const DROP_SFX_PATH: String = "res://sound/sfx/drop.wav"
+const STUMBLE_SFX_PATH: String = "res://sound/sfx/stumble.wav"
 const SUPERPOWER_MUSIC_PATH: String = "res://sound/music/08 - SUPER POWER.mp3"
 const SUPERPOWER_DURATION: float = 30.0
 const KINGDOM_CLOUD_PATH: String = "res://assets/kingdom_cloud.blend"
@@ -67,7 +68,7 @@ const WALK_MAX_SPEED_SCALE: float = 2.2
 const JUMP_ANIMATION_SPEED_SCALE: float = 4.0
 const STUMBLE_TOTAL_SECONDS: float = 1.5
 const STUMBLE_ANIMATION_REPEATS: float = 3.0
-const STUMBLE_PUSH_TOTAL_X: float = 1.7
+const STUMBLE_PUSH_TOTAL_X: float = 4.0
 const STUMBLE_FIRST_PUSH_WEIGHT: float = 0.8
 const STUMBLE_SECOND_PUSH_WEIGHT: float = 0.6
 const STUMBLE_THIRD_PUSH_WEIGHT: float = 0.4
@@ -90,6 +91,7 @@ var _stumble_debug_after_frames_left: int = 0
 var forward_speed: float = 0.0
 var ground_manager
 var enemy_manager
+var mound_manager
 var rock_manager
 var _jump_button_was_pressed: bool = false
 var _jump_buttons_were_pressed: Dictionary = {}
@@ -99,6 +101,7 @@ var _vr_jump_was_pressed: bool = false
 var _vr_quit_was_pressed: bool = false
 var _jump_sfx: AudioStreamPlayer
 var _drop_sfx: AudioStreamPlayer
+var _stumble_sfx: AudioStreamPlayer
 var _music_player: AudioStreamPlayer
 var _normal_music_stream: AudioStream
 var _superpower_music_stream: AudioStream
@@ -133,6 +136,7 @@ func _ready() -> void:
 	_strip_imported_scene_helpers()
 	ground_manager = get_tree().get_first_node_in_group("ground_manager")
 	enemy_manager = get_tree().get_first_node_in_group("enemy_manager")
+	mound_manager = get_tree().get_first_node_in_group("mound_manager")
 	rock_manager = get_tree().get_first_node_in_group("rock_manager")
 	_align_feet_to_floor(START_VISUAL_FLOOR_Y)
 	_xr_right = get_tree().root.find_child("XRControllerRight", true, false) as XRController3D
@@ -261,12 +265,10 @@ func enter_trench() -> void:
 func enter_stumble(direction: float) -> void:
 	if _state != State.NORMAL:
 		return
+	if not is_on_floor() or _kingdom_cloud_active:
+		return
 	if is_zero_approx(direction):
 		return
-	if _kingdom_cloud_active:
-		_deactivate_kingdom_cloud(false)
-	if _color_power_active:
-		_deactivate_color_power(false)
 	_state = State.STUMBLING
 	_stumble_time = 0.0
 	_stumble_direction = signf(direction)
@@ -276,6 +278,7 @@ func enter_stumble(direction: float) -> void:
 	forward_speed = 0.0
 	velocity = Vector3.ZERO
 	_debug_log_stumble("start")
+	_play_sfx(_stumble_sfx)
 	_play_stumble_animation(_stumble_direction)
 
 func reset_for_stage_start() -> void:
@@ -328,6 +331,13 @@ func _setup_sfx() -> void:
 	add_child(_drop_sfx)
 	if not _drop_sfx.stream:
 		push_warning("Penguin: no se pudo cargar drop.wav")
+
+	_stumble_sfx = AudioStreamPlayer.new()
+	_stumble_sfx.stream = load(STUMBLE_SFX_PATH) as AudioStream
+	_stumble_sfx.volume_db = 0.0
+	add_child(_stumble_sfx)
+	if not _stumble_sfx.stream:
+		push_warning("Penguin: no se pudo cargar stumble.wav")
 
 func _play_sfx(player: AudioStreamPlayer) -> void:
 	if player and player.stream:
@@ -516,6 +526,8 @@ func _update_color_power(delta: float) -> void:
 		_apply_color_power_color()
 	if enemy_manager and enemy_manager.has_method("check_player_power_hit"):
 		enemy_manager.check_player_power_hit(global_position + Vector3(0.0, 0.8, 0.0))
+	if mound_manager and mound_manager.has_method("check_player_power_hit"):
+		mound_manager.check_player_power_hit(global_position + Vector3(0.0, 0.8, 0.0))
 	if rock_manager and rock_manager.has_method("check_player_power_hit"):
 		rock_manager.check_player_power_hit(global_position + Vector3(0.0, 0.8, 0.0))
 	if _color_power_timer <= 0.0:

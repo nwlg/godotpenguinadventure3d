@@ -5,6 +5,7 @@ const SPEED_WHITE_SQUARES: int = 6
 const SPEED_PER_SQUARE_KMH: float = 6.5
 const TIME_START: int = 250
 const TIME_TICK_SEC: float = 0.5
+const HUD_DISTANCE_PER_WORLD_DISTANCE: float = 0.5
 const DIST_START: float = 1200.0
 const HUD_FONT_SIZE: int = 20
 const SQUARE_W: int = 14
@@ -205,7 +206,7 @@ func _process(delta: float) -> void:
 	if game_state_manager and "stage_distance" in game_state_manager:
 		_dist_left = maxf(float(game_state_manager.stage_distance), 0.0)
 	else:
-		_dist_left = maxf(_dist_left - fwd * delta, 0.0)
+		_dist_left = maxf(_dist_left - fwd * delta * HUD_DISTANCE_PER_WORLD_DISTANCE, 0.0)
 
 	_time_label.text = "TIME %03d" % _time_left
 	_dist_label.text = "DIST %04d" % int(_dist_left)
