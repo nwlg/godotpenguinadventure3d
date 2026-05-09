@@ -4,7 +4,18 @@ enum MainState { LOGO, OPENING, DEMO, GAME }
 enum PlaySubstate { NONE, MAP, GAMEPLAY, STAGE_REST }
 
 const LOGO_TEXTURE_PATH: String = "res://assets/logo.png"
-const OPENING_TEXTURE_PATH: String = "res://assets/opening.png"
+const OPENING_TEXTURE_PATHS: Array[String] = [
+	"res://assets/opening_00.png",
+	"res://assets/opening_01.png",
+	"res://assets/opening_02.png",
+	"res://assets/opening_03.png",
+	"res://assets/opening_04.png",
+	"res://assets/opening_05.png",
+	"res://assets/opening_06.png",
+	"res://assets/opening_07.png",
+	"res://assets/opening_08.png",
+	"res://assets/opening_09.png",
+]
 const MAP_TEXTURE_PATH: String = "res://assets/map_base.png"
 const OPENING_MUSIC_PATH: String = "res://sound/music/01 - MAIN TITLE.mp3"
 const MAP_MUSIC_PATH: String = "res://sound/music/02 - GAME START.mp3"
@@ -14,6 +25,8 @@ const STAGE_END_GUARDIANS_PATH: String = "res://assets/stage_end_guardians.blend
 
 const LOGO_SECONDS: float = 2.0
 const OPENING_SECONDS: float = 16.0
+const OPENING_FIRST_IMAGE_SECONDS: float = 4.0
+const OPENING_SEQUENCE_IMAGE_SECONDS: float = 0.1
 const DEMO_SECONDS: float = 7.0
 const MAP_SECONDS: float = 9.0
 const STAGE_REST_SECONDS: float = 12.0
@@ -57,6 +70,7 @@ var _vr_screen_mesh: MeshInstance3D
 var _vr_screen_material: StandardMaterial3D
 var _vr_center_label: Label3D
 var _vr_black_room: MeshInstance3D
+var _opening_image_index: int = -1
 
 func _ready() -> void:
 	add_to_group("game_state_manager")
@@ -81,6 +95,7 @@ func _process(delta: float) -> void:
 			if _state_time >= LOGO_SECONDS:
 				_enter_opening()
 		MainState.OPENING:
+			_update_opening_image()
 			if _jump_just_pressed():
 				stage = 0
 				_enter_game_map()
@@ -108,7 +123,8 @@ func _enter_opening() -> void:
 	_set_gameplay_enabled(false)
 	_set_gameplay_visible(false)
 	_play_music(OPENING_MUSIC_PATH, true)
-	_show_image(OPENING_TEXTURE_PATH)
+	_opening_image_index = -1
+	_update_opening_image()
 
 func _enter_demo() -> void:
 	main_state = MainState.DEMO
@@ -314,13 +330,13 @@ func _build_vr_overlay() -> void:
 	_vr_center_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_vr_screen_root.add_child(_vr_center_label)
 
-func _show_image(path: String) -> void:
+func _show_image(path: String, recenter_vr: bool = true) -> void:
 	_overlay_layer.visible = true
 	_screen_image.visible = true
 	_screen_image.texture = load(path) as Texture2D
 	_center_label.visible = false
 	_center_label.text = ""
-	_show_vr_image(_screen_image.texture)
+	_show_vr_image(_screen_image.texture, recenter_vr)
 
 func _show_text(text: String) -> void:
 	_overlay_layer.visible = true
@@ -338,6 +354,18 @@ func _hide_overlay() -> void:
 	if _vr_black_room:
 		_vr_black_room.visible = false
 
+func _update_opening_image() -> void:
+	var image_index := 0
+	if _state_time >= OPENING_FIRST_IMAGE_SECONDS:
+		var sequence_time := _state_time - OPENING_FIRST_IMAGE_SECONDS
+		image_index = 1 + int(floor(sequence_time / OPENING_SEQUENCE_IMAGE_SECONDS))
+		image_index = clampi(image_index, 1, OPENING_TEXTURE_PATHS.size() - 1)
+	if image_index == _opening_image_index:
+		return
+	var recenter_vr := _opening_image_index == -1
+	_opening_image_index = image_index
+	_show_image(OPENING_TEXTURE_PATHS[image_index], recenter_vr)
+
 func _recenter_xr_view() -> void:
 	if get_viewport().use_xr:
 		XRServer.center_on_hmd(XRServer.RESET_BUT_KEEP_TILT, true)
@@ -345,10 +373,11 @@ func _recenter_xr_view() -> void:
 func is_stage_timer_running() -> bool:
 	return main_state == MainState.GAME and play_substate == PlaySubstate.GAMEPLAY
 
-func _show_vr_image(texture: Texture2D) -> void:
+func _show_vr_image(texture: Texture2D, recenter: bool = true) -> void:
 	if not _vr_screen_root or not _vr_screen_material:
 		return
-	_recenter_xr_view()
+	if recenter:
+		_recenter_xr_view()
 	_vr_screen_root.visible = true
 	if _vr_black_room:
 		_vr_black_room.visible = true

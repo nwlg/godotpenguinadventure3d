@@ -273,7 +273,8 @@ func _update_active_squids(delta: float) -> void:
 			entry["shoot_time"] = float(entry["shoot_time"]) + delta
 			_play_squid_animation(entry["player"] as AnimationPlayer, SQUID_SHOOTING_ANIMATION)
 			if float(entry["shoot_time"]) >= SQUID_SHOOT_DURATION:
-				_spawn_inkdrop_from_squid(squid)
+				if not _stage_end_active:
+					_spawn_inkdrop_from_squid(squid)
 				entry["state"] = "move"
 				entry["move_time"] = 0.0
 		else:
@@ -308,10 +309,6 @@ func set_stage_end_active(active: bool) -> void:
 	_stage_end_active = active
 	if not active:
 		return
-	_clear_nodes(_active)
-	_base_x.clear()
-	_clear_dict_nodes(_active_fish)
-	_clear_dict_nodes(_active_inkdrops)
 	for entry in _active_squids:
 		var squid := entry["node"] as Node3D
 		if not is_instance_valid(squid):
@@ -517,6 +514,8 @@ func _update_fish_hole(hole: Node3D) -> void:
 	if int(hole.get_meta("prop", PROP_MOUND)) != PROP_FISH_HOLE:
 		return
 	if hole.get_meta("fish_fired", false):
+		return
+	if _stage_end_active:
 		return
 	var prev_z: float = hole.get_meta("prev_z", hole.position.z)
 	hole.set_meta("prev_z", hole.position.z)

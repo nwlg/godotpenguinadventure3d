@@ -228,9 +228,6 @@ func set_stage_end_active(active: bool) -> void:
 	_stage_end_active = active
 	if not active:
 		return
-	_clear_nodes(_active)
-	_clear_nodes(_active_eagles)
-	_clear_dict_nodes(_active_thunders)
 	for entry in _active_clouds:
 		var cloud := entry["node"] as Node3D
 		if not is_instance_valid(cloud):
@@ -353,7 +350,8 @@ func _update_active_clouds(delta: float) -> void:
 			entry["wait"] = float(entry["wait"]) + delta
 			if not bool(entry["fired"]) and float(entry["wait"]) >= CLOUD_SHOOT_DELAY:
 				entry["fired"] = true
-				_spawn_thunder_from_cloud(cloud)
+				if not _stage_end_active:
+					_spawn_thunder_from_cloud(cloud)
 				entry["state"] = "exit"
 
 func _spawn_thunder_from_cloud(cloud: Node3D) -> void:

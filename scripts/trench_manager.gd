@@ -101,8 +101,6 @@ func reset_stage() -> void:
 
 func set_stage_end_active(active: bool) -> void:
 	_stage_end_active = active
-	if active:
-		_clear_active()
 
 func _clear_active() -> void:
 	for trench in _active:
