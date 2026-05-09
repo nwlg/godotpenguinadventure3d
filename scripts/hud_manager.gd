@@ -29,6 +29,7 @@ var _time_left: int = TIME_START
 var _dist_left: float = DIST_START
 var _fish_count: int = 0
 var _time_acc: float = 0.0
+var _time_expired_sent: bool = false
 var target: Node3D
 var game_state_manager
 
@@ -201,6 +202,10 @@ func _process(delta: float) -> void:
 		while _time_acc >= TIME_TICK_SEC:
 			_time_acc -= TIME_TICK_SEC
 			_time_left = maxi(_time_left - 1, 0)
+			if _time_left <= 0 and not _time_expired_sent:
+				_time_expired_sent = true
+				if game_state_manager and game_state_manager.has_method("request_player_death"):
+					game_state_manager.request_player_death(&"time")
 
 	var fwd: float = target.forward_speed
 	if game_state_manager and "stage_distance" in game_state_manager:
@@ -224,10 +229,11 @@ func _process(delta: float) -> void:
 		if i < _vr_speed_materials.size():
 			_vr_speed_materials[i].albedo_color = _sq_color(i, i < filled)
 
-func reset_stage_counters() -> void:
+func reset_stage_counters(distance_left: float = DIST_START) -> void:
 	_time_left = TIME_START
-	_dist_left = DIST_START
+	_dist_left = distance_left
 	_time_acc = 0.0
+	_time_expired_sent = false
 	_update_counter_labels()
 
 func _update_counter_labels() -> void:

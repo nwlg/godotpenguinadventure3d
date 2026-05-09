@@ -61,6 +61,7 @@ const MSX_COLORS: Array[Color] = [
 
 const WALK_ANIMATION: StringName = &"walk"
 const JUMP_ANIMATION: StringName = &"jump"
+const DEATH_ANIMATION: StringName = &"death"
 const STUMBLE_LEFT_ANIMATION: StringName = &"stumble_left"
 const STUMBLE_RIGHT_ANIMATION: StringName = &"stumble_right"
 const WALK_MIN_SPEED_SCALE: float = 0.35
@@ -78,7 +79,7 @@ const START_POSITION: Vector3 = Vector3(0.0, 0.72, 0.0)
 const START_VISUAL_FLOOR_Y: float = 0.7
 const STUMBLE_RECOVERY_VISUAL_FLOOR_Y: float = 0.0
 
-enum State { NORMAL, SINKING, TRAPPED, STUMBLING }
+enum State { NORMAL, SINKING, TRAPPED, STUMBLING, DEAD }
 var _state: State = State.NORMAL
 var _sink_target_y: float = 0.0
 var _stumble_time: float = 0.0
@@ -124,6 +125,7 @@ var _model_animation_player: AnimationPlayer
 var _current_model_animation: StringName = &""
 var _walk_animation_name: StringName = &""
 var _jump_animation_name: StringName = &""
+var _death_animation_name: StringName = &""
 var _stumble_left_animation_name: StringName = &""
 var _stumble_right_animation_name: StringName = &""
 var _model_base_y: float = NAN
@@ -301,6 +303,16 @@ func reset_for_stage_start() -> void:
 	_reset_model_pose()
 	_align_feet_to_floor(START_VISUAL_FLOOR_Y)
 
+func play_death() -> void:
+	_state = State.DEAD
+	forward_speed = 0.0
+	velocity = Vector3.ZERO
+	if _kingdom_cloud_active:
+		_deactivate_kingdom_cloud(false)
+	if _color_power_active:
+		_deactivate_color_power(false)
+	_play_death_animation()
+
 func stop_for_stage_rest() -> void:
 	_state = State.NORMAL
 	_sink_target_y = 0.0
@@ -372,6 +384,11 @@ func _physics_process(delta: float) -> void:
 
 	if _state == State.STUMBLING:
 		_update_stumble(delta)
+		return
+
+	if _state == State.DEAD:
+		velocity = Vector3.ZERO
+		forward_speed = 0.0
 		return
 
 	if _kingdom_cloud_active:
@@ -646,6 +663,12 @@ func _setup_model_animation() -> void:
 		jump.loop_mode = Animation.LOOP_LINEAR
 	else:
 		push_warning("Penguin: no se encontró la animación jump")
+	_death_animation_name = _find_model_animation([DEATH_ANIMATION])
+	if _death_animation_name != &"":
+		var death := _model_animation_player.get_animation(_death_animation_name)
+		death.loop_mode = Animation.LOOP_NONE
+	else:
+		push_warning("Penguin: no se encontró la animación death")
 	_stumble_left_animation_name = _find_model_animation([STUMBLE_LEFT_ANIMATION])
 	if _stumble_left_animation_name != &"":
 		var stumble_left := _model_animation_player.get_animation(_stumble_left_animation_name)
@@ -675,6 +698,9 @@ func _update_model_animation() -> void:
 
 func _play_jump_animation() -> void:
 	_play_model_animation(_jump_animation_name, JUMP_ANIMATION_SPEED_SCALE, 0.05)
+
+func _play_death_animation() -> void:
+	_play_model_animation(_death_animation_name, 1.0, 0.05)
 
 func _play_stumble_animation(direction: float) -> void:
 	var animation_name := _stumble_right_animation_name if direction > 0.0 else _stumble_left_animation_name

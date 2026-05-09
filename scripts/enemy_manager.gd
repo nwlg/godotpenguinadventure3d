@@ -46,11 +46,13 @@ const LAUNCH_GRAVITY: float = -20.0
 const HIT_HALF_X: float = 1.5
 const HIT_HALF_Y: float = 1.5
 const HIT_HALF_Z: float = 1.5
+const EAGLE_HIT_RADIUS: float = 1.35
 
 const ENEMY_KILLED_SFX_PATH: String = "res://sound/sfx/enemy_killed.wav"
 
 var target
 var ground_manager
+var game_state_manager
 var blob_scene: PackedScene
 var eagle_scene: PackedScene
 var cloud_scene: PackedScene
@@ -72,6 +74,7 @@ func _ready() -> void:
 	await get_tree().process_frame
 	target = get_tree().get_first_node_in_group("player")
 	ground_manager = get_tree().get_first_node_in_group("ground_manager")
+	game_state_manager = get_tree().get_first_node_in_group("game_state_manager")
 	blob_scene = load("res://assets/enemy_blob.blend") as PackedScene
 	if not blob_scene:
 		push_warning("EnemyManager: no se pudo cargar enemy_blob.blend")
@@ -143,6 +146,13 @@ func _process(delta: float) -> void:
 		if blob.position.z > DESPAWN_Z:
 			blob.queue_free()
 			_active.remove_at(i)
+			continue
+		if _player_hits_blob(blob):
+			if _target_has_color_power():
+				_launch_blob(blob)
+			else:
+				_request_player_death(&"blob")
+			continue
 
 	for i in range(_active_eagles.size() - 1, -1, -1):
 		var eagle: Node3D = _active_eagles[i]
@@ -162,6 +172,14 @@ func _process(delta: float) -> void:
 		if progress >= TAU:
 			eagle.queue_free()
 			_active_eagles.remove_at(i)
+			continue
+		if eagle.global_position.distance_to(target.global_position + Vector3(0.0, 0.8, 0.0)) <= EAGLE_HIT_RADIUS:
+			if _target_has_color_power():
+				eagle.queue_free()
+				_active_eagles.remove_at(i)
+			else:
+				_request_player_death(&"eagle")
+			continue
 
 	_update_active_clouds(delta)
 	_update_active_thunders(delta)
@@ -212,11 +230,11 @@ func check_player_power_hit(player_pos: Vector3) -> bool:
 			hit = true
 	return hit
 
-func reset_stage() -> void:
+func reset_stage(start_world_distance: float = 0.0) -> void:
 	_stage_end_active = false
-	_next_spawn_dist = SPAWN_INTERVAL
-	_next_eagle_spawn_dist = EAGLE_SPAWN_INTERVAL
-	_next_cloud_spawn_dist = CLOUD_SPAWN_INTERVAL
+	_next_spawn_dist = _next_spawn_after(start_world_distance, SPAWN_INTERVAL)
+	_next_eagle_spawn_dist = _next_spawn_after(start_world_distance, EAGLE_SPAWN_INTERVAL)
+	_next_cloud_spawn_dist = _next_spawn_after(start_world_distance, CLOUD_SPAWN_INTERVAL)
 	_clear_nodes(_active)
 	_clear_nodes(_active_eagles)
 	_clear_dict_nodes(_active_clouds)
@@ -400,6 +418,7 @@ func _update_active_thunders(delta: float) -> void:
 			if _target_has_color_power():
 				_launch_thunder(entry)
 				continue
+			_request_player_death(&"thunder")
 			thunder.queue_free()
 			_active_thunders.remove_at(i)
 			continue
@@ -435,6 +454,21 @@ func _target_has_color_power() -> bool:
 	if not target or not target.has_method("has_active_color_power"):
 		return false
 	return target.has_active_color_power()
+
+func _request_player_death(reason: StringName) -> void:
+	if game_state_manager and game_state_manager.has_method("request_player_death"):
+		game_state_manager.request_player_death(reason)
+
+func _player_hits_blob(blob: Node3D) -> bool:
+	var check_node := blob.get_meta("mesh_node") as Node3D if blob.has_meta("mesh_node") else blob
+	var diff: Vector3 = check_node.global_position - (target.global_position + Vector3(0.0, 0.8, 0.0))
+	return absf(diff.x) < HIT_HALF_X and absf(diff.y) < HIT_HALF_Y and absf(diff.z) < HIT_HALF_Z
+
+func _next_spawn_after(current_distance: float, interval: float) -> float:
+	var next := interval
+	while next <= current_distance:
+		next += interval
+	return next
 
 func _farther_screen_edge_direction(x: float) -> float:
 	if is_zero_approx(x):

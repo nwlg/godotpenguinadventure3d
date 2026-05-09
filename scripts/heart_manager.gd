@@ -128,9 +128,9 @@ func _spawn_heart() -> void:
 	add_child(h)
 	_active.append({ "node": h, "dir_x": dir_x, "phase": randf() * TAU, "mx": mesh_offset_x })
 
-func reset_stage() -> void:
+func reset_stage(start_world_distance: float = 0.0) -> void:
 	_stage_end_active = false
-	_next_spawn_dist = SPAWN_INTERVAL
+	_next_spawn_dist = _next_spawn_after(start_world_distance, SPAWN_INTERVAL)
 	_clear_active()
 
 func set_stage_end_active(active: bool) -> void:
@@ -142,6 +142,12 @@ func _clear_active() -> void:
 		if is_instance_valid(heart):
 			heart.queue_free()
 	_active.clear()
+
+func _next_spawn_after(current_distance: float, interval: float) -> float:
+	var next := interval
+	while next <= current_distance:
+		next += interval
+	return next
 
 func _apply_color(h: Node3D) -> void:
 	var mat: StandardMaterial3D = _mats[_color_index]

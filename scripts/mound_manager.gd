@@ -292,10 +292,11 @@ func _update_active_squids(delta: float) -> void:
 				entry["state"] = "shoot"
 				entry["shoot_time"] = 0.0
 
-func reset_stage() -> void:
+func reset_stage(start_world_distance: float = 0.0) -> void:
 	_stage_end_active = false
-	_next_mound_dist = TRENCH_INTERVAL + TILE_LENGTH
-	_cycle = 0
+	var first_spawn := TRENCH_INTERVAL + TILE_LENGTH
+	_next_mound_dist = _next_spawn_after(start_world_distance, TRENCH_INTERVAL, first_spawn)
+	_cycle = int(floor((_next_mound_dist - first_spawn) / TRENCH_INTERVAL)) % SPAWN_SEQUENCE.size()
 	_fish_holes_spawned = 0
 	_clear_nodes(_active)
 	_base_x.clear()
@@ -329,6 +330,12 @@ func _clear_dict_nodes(entries: Array[Dictionary]) -> void:
 		if is_instance_valid(node):
 			node.queue_free()
 	entries.clear()
+
+func _next_spawn_after(current_distance: float, interval: float, first_spawn: float) -> float:
+	var next := first_spawn
+	while next <= current_distance:
+		next += interval
+	return next
 
 func check_shot_hit(shot_pos: Vector3) -> bool:
 	for i in range(_active_squids.size() - 1, -1, -1):

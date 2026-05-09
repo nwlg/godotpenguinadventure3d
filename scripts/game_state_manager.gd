@@ -1,7 +1,7 @@
 extends Node
 
 enum MainState { LOGO, OPENING, DEMO, GAME }
-enum PlaySubstate { NONE, MAP, GAMEPLAY, STAGE_REST }
+enum PlaySubstate { NONE, MAP, GAMEPLAY, DEATH, STAGE_REST, GAME_OVER }
 
 const LOGO_TEXTURE_PATH: String = "res://assets/logo.png"
 const OPENING_TEXTURE_PATHS: Array[String] = [
@@ -29,7 +29,10 @@ const OPENING_FIRST_IMAGE_SECONDS: float = 4.0
 const OPENING_SEQUENCE_IMAGE_SECONDS: float = 0.1
 const DEMO_SECONDS: float = 7.0
 const MAP_SECONDS: float = 9.0
+const DEATH_SECONDS: float = 4.0
+const GAME_OVER_SECONDS: float = 10.0
 const STAGE_REST_SECONDS: float = 12.0
+const STARTING_LIVES: int = 3
 const HUD_DISTANCE_PER_WORLD_DISTANCE: float = 0.5
 const STAGE_DISTANCE: float = 900.0
 const STAGE_END_CLEANUP_DISTANCE: float = 100.0
@@ -43,6 +46,7 @@ const VR_TEXT_FONT_SIZE: int = 96
 const VR_BLACK_ROOM_RADIUS: float = 18.0
 
 var stage: int = 0
+var lives: int = STARTING_LIVES
 var main_state: MainState = MainState.LOGO
 var play_substate: PlaySubstate = PlaySubstate.NONE
 var stage_time: float = 0.0
@@ -63,12 +67,16 @@ var _xr_right: XRController3D
 var _vr_jump_was_pressed: bool = false
 
 var _overlay_layer: CanvasLayer
+var _text_background: ColorRect
 var _screen_image: TextureRect
 var _center_label: Label
+var _map_lives_band: ColorRect
+var _map_lives_label: Label
 var _vr_screen_root: Node3D
 var _vr_screen_mesh: MeshInstance3D
 var _vr_screen_material: StandardMaterial3D
 var _vr_center_label: Label3D
+var _vr_lives_label: Label3D
 var _vr_black_room: MeshInstance3D
 var _opening_image_index: int = -1
 
@@ -98,6 +106,7 @@ func _process(delta: float) -> void:
 			_update_opening_image()
 			if _jump_just_pressed():
 				stage = 0
+				lives = STARTING_LIVES
 				_enter_game_map()
 			elif _state_time >= OPENING_SECONDS:
 				_enter_demo()
@@ -145,21 +154,36 @@ func _enter_game_map() -> void:
 	_stage_end_cleanup_started = false
 	_stage_end_guardians_spawned = false
 	_clear_stage_end_guardians()
-	_reset_gameplay_runtime()
-	_reset_stage_managers()
+	_reset_gameplay_runtime(stage_distance)
+	_reset_stage_managers(_current_world_distance())
 	if _hud_manager and _hud_manager.has_method("reset_stage_counters"):
-		_hud_manager.reset_stage_counters()
+		_hud_manager.reset_stage_counters(stage_distance)
 	_set_gameplay_enabled(false)
 	_set_gameplay_visible(false)
 	_play_music(MAP_MUSIC_PATH, false)
-	_show_image(MAP_TEXTURE_PATH)
+	_show_map()
+
+func _enter_life_map() -> void:
+	play_substate = PlaySubstate.MAP
+	_state_time = 0.0
+	stage_time = 0.0
+	_stage_end_cleanup_started = stage_distance <= STAGE_END_CLEANUP_DISTANCE
+	_stage_end_guardians_spawned = false
+	_clear_stage_end_guardians()
+	_reset_gameplay_runtime(stage_distance)
+	_reset_stage_managers(_current_world_distance())
+	if _hud_manager and _hud_manager.has_method("reset_stage_counters"):
+		_hud_manager.reset_stage_counters(stage_distance)
+	_set_gameplay_enabled(false)
+	_set_gameplay_visible(false)
+	_play_music(MAP_MUSIC_PATH, false)
+	_show_map()
 
 func _enter_gameplay() -> void:
 	play_substate = PlaySubstate.GAMEPLAY
 	_state_time = 0.0
 	stage_time = 0.0
-	stage_distance = STAGE_DISTANCE
-	_gameplay_start_distance = _current_total_distance()
+	_gameplay_start_distance = _current_total_distance() - (STAGE_DISTANCE - stage_distance)
 	_set_stage_end_hazards(false)
 	_hide_overlay()
 	_recenter_xr_view()
@@ -184,9 +208,49 @@ func _update_game(delta: float) -> void:
 			_update_stage_end_guardians(delta)
 			if stage_distance <= 0.0:
 				_enter_stage_rest()
+		PlaySubstate.DEATH:
+			if _state_time >= DEATH_SECONDS:
+				_finish_death()
 		PlaySubstate.STAGE_REST:
 			if _state_time >= STAGE_REST_SECONDS:
 				_enter_game_map()
+		PlaySubstate.GAME_OVER:
+			if _state_time >= GAME_OVER_SECONDS:
+				_enter_opening()
+
+func request_player_death(reason: StringName = &"hazard") -> void:
+	if main_state != MainState.GAME or play_substate != PlaySubstate.GAMEPLAY:
+		return
+	if reason != &"time" and _target and _target.has_method("has_active_color_power") and _target.has_active_color_power():
+		return
+	_enter_death()
+
+func _enter_death() -> void:
+	play_substate = PlaySubstate.DEATH
+	_state_time = 0.0
+	if _target and _target.has_method("play_death"):
+		_target.play_death()
+	_set_gameplay_enabled(false)
+	_set_gameplay_visible(true)
+	_hide_overlay()
+	_stop_music()
+
+func _finish_death() -> void:
+	lives = maxi(lives - 1, 0)
+	if lives <= 0:
+		_enter_game_over()
+		return
+	_enter_life_map()
+
+func _enter_game_over() -> void:
+	play_substate = PlaySubstate.GAME_OVER
+	_state_time = 0.0
+	_clear_stage_end_guardians()
+	_reset_stage_managers(_current_world_distance())
+	_set_gameplay_enabled(false)
+	_set_gameplay_visible(false)
+	_stop_music()
+	_show_text("GAME OVER")
 
 func _enter_stage_rest() -> void:
 	play_substate = PlaySubstate.STAGE_REST
@@ -199,7 +263,7 @@ func _enter_stage_rest() -> void:
 	_play_music(STAGE_REST_MUSIC_PATH, false)
 	_hide_overlay()
 
-func _reset_gameplay_runtime() -> void:
+func _reset_gameplay_runtime(remaining_distance: float = STAGE_DISTANCE) -> void:
 	if _target:
 		if _target.has_method("reset_for_stage_start"):
 			_target.reset_for_stage_start()
@@ -210,12 +274,12 @@ func _reset_gameplay_runtime() -> void:
 			if "forward_speed" in _target:
 				_target.forward_speed = 0.0
 	if _ground_manager and "total_distance" in _ground_manager:
-		_ground_manager.total_distance = 0.0
+		_ground_manager.total_distance = _hud_to_world_distance(STAGE_DISTANCE - remaining_distance)
 
-func _reset_stage_managers() -> void:
+func _reset_stage_managers(start_world_distance: float = 0.0) -> void:
 	for node in _gameplay_nodes:
 		if node.has_method("reset_stage"):
-			node.reset_stage()
+			node.reset_stage(start_world_distance)
 
 func _set_stage_end_hazards(active: bool) -> void:
 	for node in _gameplay_nodes:
@@ -225,6 +289,11 @@ func _set_stage_end_hazards(active: bool) -> void:
 func _current_total_distance() -> float:
 	if _ground_manager and "total_distance" in _ground_manager:
 		return _world_to_hud_distance(float(_ground_manager.total_distance))
+	return 0.0
+
+func _current_world_distance() -> float:
+	if _ground_manager and "total_distance" in _ground_manager:
+		return float(_ground_manager.total_distance)
 	return 0.0
 
 func _world_to_hud_distance(world_distance: float) -> float:
@@ -267,11 +336,36 @@ func _build_overlay() -> void:
 	_overlay_layer.layer = 100
 	add_child(_overlay_layer)
 
+	_text_background = ColorRect.new()
+	_text_background.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_text_background.color = Color.BLACK
+	_text_background.visible = false
+	_overlay_layer.add_child(_text_background)
+
 	_screen_image = TextureRect.new()
 	_screen_image.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_screen_image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	_screen_image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_overlay_layer.add_child(_screen_image)
+
+	_map_lives_band = ColorRect.new()
+	_map_lives_band.color = Color(0.0, 0.0, 0.0, 0.9)
+	_map_lives_band.anchor_left = 0.0
+	_map_lives_band.anchor_right = 1.0
+	_map_lives_band.anchor_top = 1.0
+	_map_lives_band.anchor_bottom = 1.0
+	_map_lives_band.offset_top = -64.0
+	_map_lives_band.offset_bottom = 0.0
+	_map_lives_band.visible = false
+	_overlay_layer.add_child(_map_lives_band)
+
+	_map_lives_label = Label.new()
+	_map_lives_label.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_map_lives_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_map_lives_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_map_lives_label.add_theme_font_size_override("font_size", 34)
+	_map_lives_label.add_theme_color_override("font_color", Color.WHITE)
+	_map_lives_band.add_child(_map_lives_label)
 
 	_center_label = Label.new()
 	_center_label.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -330,25 +424,59 @@ func _build_vr_overlay() -> void:
 	_vr_center_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_vr_screen_root.add_child(_vr_center_label)
 
+	_vr_lives_label = Label3D.new()
+	_vr_lives_label.name = "Lives"
+	_vr_lives_label.position = Vector3(0.0, -1.02, 0.02)
+	_vr_lives_label.font_size = int(VR_TEXT_FONT_SIZE * 0.5)
+	_vr_lives_label.pixel_size = VR_TEXT_PIXEL_SIZE
+	_vr_lives_label.modulate = Color.WHITE
+	_vr_lives_label.no_depth_test = true
+	_vr_lives_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_vr_lives_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_vr_lives_label.visible = false
+	_vr_screen_root.add_child(_vr_lives_label)
+
+func _show_map() -> void:
+	_show_image(MAP_TEXTURE_PATH)
+	_screen_image.offset_bottom = -64.0
+	_map_lives_label.text = "LIVES %d" % lives
+	_map_lives_band.visible = true
+	if _vr_lives_label:
+		_vr_lives_label.text = "LIVES %d" % lives
+		_vr_lives_label.visible = true
+
 func _show_image(path: String, recenter_vr: bool = true) -> void:
 	_overlay_layer.visible = true
+	if _text_background:
+		_text_background.visible = false
 	_screen_image.visible = true
+	_screen_image.offset_bottom = 0.0
 	_screen_image.texture = load(path) as Texture2D
 	_center_label.visible = false
 	_center_label.text = ""
+	if _map_lives_band:
+		_map_lives_band.visible = false
 	_show_vr_image(_screen_image.texture, recenter_vr)
 
 func _show_text(text: String) -> void:
 	_overlay_layer.visible = true
+	if _text_background:
+		_text_background.visible = true
 	_screen_image.visible = false
 	_screen_image.texture = null
 	_center_label.visible = true
 	_center_label.text = text
+	if _map_lives_band:
+		_map_lives_band.visible = false
 	_show_vr_text(text)
 
 func _hide_overlay() -> void:
 	_overlay_layer.visible = false
 	_center_label.text = ""
+	if _text_background:
+		_text_background.visible = false
+	if _map_lives_band:
+		_map_lives_band.visible = false
 	if _vr_screen_root:
 		_vr_screen_root.visible = false
 	if _vr_black_room:
@@ -385,6 +513,8 @@ func _show_vr_image(texture: Texture2D, recenter: bool = true) -> void:
 	_vr_screen_material.albedo_texture = texture
 	_vr_center_label.visible = false
 	_vr_center_label.text = ""
+	if _vr_lives_label:
+		_vr_lives_label.visible = false
 
 func _show_vr_text(text: String) -> void:
 	if not _vr_screen_root:
@@ -396,6 +526,8 @@ func _show_vr_text(text: String) -> void:
 	_vr_screen_mesh.visible = false
 	_vr_center_label.visible = true
 	_vr_center_label.text = text
+	if _vr_lives_label:
+		_vr_lives_label.visible = false
 
 func _spawn_stage_end_guardians() -> void:
 	if not _stage_end_guardians_scene or not _ground_manager:

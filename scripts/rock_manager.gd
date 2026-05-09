@@ -25,6 +25,7 @@ const SPAWN_SEQUENCE: Array[Array] = [
 
 var target
 var ground_manager
+var game_state_manager
 var trench_manager
 var rock_scene: PackedScene
 var _next_spawn_dist: float = SPAWN_INTERVAL * 0.5
@@ -41,6 +42,7 @@ func _ready() -> void:
 	await get_tree().process_frame
 	target = get_tree().get_first_node_in_group("player")
 	ground_manager = get_tree().get_first_node_in_group("ground_manager")
+	game_state_manager = get_tree().get_first_node_in_group("game_state_manager")
 	trench_manager = get_tree().get_first_node_in_group("trench_manager")
 	rock_scene = load("res://assets/rock.blend") as PackedScene
 	if not rock_scene:
@@ -73,6 +75,13 @@ func _process(delta: float) -> void:
 			rock.queue_free()
 			_active.remove_at(i)
 			_base_x.remove_at(i)
+			continue
+		if not bool(rock.get_meta("broken", false)) and _player_hits_rock(target.global_position + Vector3(0.0, 0.8, 0.0), rock):
+			if _target_has_color_power():
+				_break_rock(rock)
+			else:
+				_request_player_death(&"rock")
+			continue
 	if _target_has_color_power():
 		check_player_power_hit(target.global_position + Vector3(0.0, 0.8, 0.0))
 
@@ -93,6 +102,10 @@ func _target_has_color_power() -> bool:
 		return false
 	return target.has_active_color_power()
 
+func _request_player_death(reason: StringName) -> void:
+	if game_state_manager and game_state_manager.has_method("request_player_death"):
+		game_state_manager.request_player_death(reason)
+
 func _spawn_rock(side: int) -> void:
 	if _is_side_blocked(side):
 		return
@@ -111,10 +124,10 @@ func _spawn_rock(side: int) -> void:
 	_active.append(rock)
 	_base_x.append(base_x)
 
-func reset_stage() -> void:
+func reset_stage(start_world_distance: float = 0.0) -> void:
 	_stage_end_active = false
-	_next_spawn_dist = SPAWN_INTERVAL * 0.5
-	_cycle = 0
+	_next_spawn_dist = _next_spawn_after(start_world_distance, SPAWN_INTERVAL, SPAWN_INTERVAL * 0.5)
+	_cycle = int(floor((_next_spawn_dist - SPAWN_INTERVAL * 0.5) / SPAWN_INTERVAL)) % SPAWN_SEQUENCE.size()
 	_clear_active()
 
 func set_stage_end_active(active: bool) -> void:
@@ -126,6 +139,12 @@ func _clear_active() -> void:
 			rock.queue_free()
 	_active.clear()
 	_base_x.clear()
+
+func _next_spawn_after(current_distance: float, interval: float, first_spawn: float) -> float:
+	var next := first_spawn
+	while next <= current_distance:
+		next += interval
+	return next
 
 func _is_side_blocked(side: int) -> bool:
 	if trench_manager and trench_manager.has_method("is_side_occupied"):

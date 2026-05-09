@@ -93,10 +93,10 @@ func _spawn_trench(side: int) -> void:
 	add_child(t)
 	_active.append(t)
 
-func reset_stage() -> void:
+func reset_stage(start_world_distance: float = 0.0) -> void:
 	_stage_end_active = false
-	_next_spawn_dist = SPAWN_INTERVAL
-	_next_side = 1
+	_next_spawn_dist = _next_spawn_after(start_world_distance, SPAWN_INTERVAL)
+	_next_side = 1 if int(floor(_next_spawn_dist / SPAWN_INTERVAL)) % 2 == 0 else -1
 	_clear_active()
 
 func set_stage_end_active(active: bool) -> void:
@@ -107,6 +107,12 @@ func _clear_active() -> void:
 		if is_instance_valid(trench):
 			trench.queue_free()
 	_active.clear()
+
+func _next_spawn_after(current_distance: float, interval: float) -> float:
+	var next := interval
+	while next <= current_distance:
+		next += interval
+	return next
 
 func _disable_trench_shadows(trench: Node3D) -> void:
 	for child in trench.find_children("*", "GeometryInstance3D", true, false):
